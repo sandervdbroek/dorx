@@ -4,6 +4,7 @@ usage: python end_to_end.py FOLDER_WITH_DORX
 
 The server is an Ubuntu in WSL (see server.sh). It downloads the real image and runs the jobs.
 """
+import http.server
 import os
 import pathlib
 import re
@@ -59,12 +60,14 @@ def check(what, ok):
 check.failed = False
 
 
-def dorx(arguments, steps, limit=240):
-    """Run dorx.bat and give each (question, answer). Returns what is on the screen."""
+def dorx(arguments, steps, limit=240, program=DORX / "dorx.bat"):
+    """Run dorx.bat and give each (question, answer). Returns what is on the screen.
+
+    A question that starts with ? is not always asked."""
     # ConPTY draws a screen, so read the text from a terminal that understands it.
     screen = pyte.Screen(160, 150)
     stream = pyte.Stream(screen)
-    process = winpty.PtyProcess.spawn(["cmd.exe", "/c", str(DORX / "dorx.bat"), *arguments],
+    process = winpty.PtyProcess.spawn(["cmd.exe", "/c", str(program), *arguments],
                                       dimensions=(150, 160))
 
     def read():
@@ -80,8 +83,17 @@ def dorx(arguments, steps, limit=240):
         return "\n".join(line.rstrip() for line in screen.display).rstrip()
 
     position = 0
-    for question, answer in [*steps, ("Press any key to continue", " ")]:
+    steps = [*steps, ("Press any key to continue", " ")]
+    for number, (question, answer) in enumerate(steps):
         end = time.time() + limit
+        if question.startswith("?"):
+            question = question[1:]
+            following = steps[number + 1][0]
+            while (text().find(question, position) < 0 and text().find(following, position) < 0
+                   and time.time() < end and process.isalive()):
+                time.sleep(0.2)
+            if text().find(question, position) < 0:
+                continue
         while text().find(question, position) < 0:
             if time.time() > end or not process.isalive():
                 print(text())
@@ -103,6 +115,67 @@ def wait_for_mail(subject, limit=120):
         time.sleep(2)
     raise SystemExit(f"no mail about {subject}:\n{mail}\n{server('tail -n 5 /pool/jdoe/*/*/*.log')}")
 
+
+def release(version, folder):
+    """Imitate GitHub's releases of dorx and ccxdocker, with this DORX as the given version."""
+    new = folder / "dorx"
+    shutil.copytree(DORX, new, ignore=shutil.ignore_patterns("servers.ini"))
+    (new / "version.txt").write_text(version + "\n")
+    with open(new / "dorx.ps1", "a") as script:
+        script.write("# the new version\n")
+    (new / "added").mkdir()
+    (new / "added" / "file.txt").write_text("new")
+    shutil.make_archive(str(folder / "dorx"), "zip", folder, "dorx")
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/dorx/releases/latest":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:8000/dorx/releases/tag/{version}")
+                self.end_headers()
+            elif self.path == f"/dorx/releases/download/{version}/dorx.zip":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write((folder / "dorx.zip").read_bytes())
+            else:
+                self.send_error(404)
+
+        def log_message(self, *_):
+            pass
+
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Handler)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+
+
+def test_update():
+    """An old DORX, in a folder with a space, with settings and the manual open."""
+    folder = pathlib.Path(tempfile.mkdtemp())
+    release("v9.10", folder)
+    old = folder / "my dorx"
+    shutil.copytree(DORX, old)
+    (old / "version.txt").write_text("v9.9\n")
+    script = old / "dorx.ps1"
+    script.write_bytes(script.read_bytes().replace(b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000"))
+    settings = "[one]\nhost = my-own-server\nlinux_dir = nothing\n"
+    (old / "servers.ini").write_text(settings)
+    screen, code = dorx([str(TESTS / "My study")], [], program=old / "dorx.bat")
+    print(screen)
+    check("it updates from v9.9 to v9.10", "Updating DORX from v9.9 to v9.10" in screen
+          and (old / "version.txt").read_text().strip() == "v9.10" and "calculiX v9.10" in screen
+          and script.read_text().endswith("# the new version\n") and (old / "added" / "file.txt").exists())
+    check("the new version runs with the same settings", "linux_dir in [one] must start with" in screen and code == 1)
+    check("servers.ini has not changed", (old / "servers.ini").read_text() == settings)
+    check("nothing is left behind", not list(old.rglob("*.new")))
+    # The next release cannot be downloaded.
+    (old / "version.txt").write_text("v9.9\n")
+    script.write_bytes((DORX / "dorx.ps1").read_bytes().replace(
+        b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000").replace(b"dorx.zip\", $zip", b"no.zip\", $zip"))
+    screen, code = dorx([], [], program=old / "dorx.bat")
+    check("a failed update is reported and DORX still runs", "so this is still v9.9" in screen
+          and "linux_dir in [one] must start with" in screen)
+
+
+test_update()
 
 # Settings that do not exist yet.
 screen, code = dorx([], [])
@@ -128,6 +201,7 @@ try:
         ("password:", password),
         ("Threads per job", ""),
         ("How many at the same time", "2"),
+        ("?Do it anyway? [y/N]", "y"),
         ("or N for none", ""),
         ("The Docker image is not on the server.", ""),
         ("gave warnings, see above. Run anyway? [y/N]", "y"),
@@ -153,14 +227,20 @@ try:
     deck = (study / "beam.inp").read_text()
     (alone / "one.inp").write_text(deck.replace(
         "210000., 0.3\n", "210000., 0.3\n*Damage Initiation, criterion=DUCTILE\n0.2, 0., 0.\n"))
+    version = server("cat ~jdoe/.ccx-submit/*.version").strip()
+    check(f"the server knows the version of its image, {version}", re.fullmatch(r"v\d+\.\d+.*", version))
+    server("echo v0.9 > ~jdoe/.ccx-submit/ccx-mumps-amd64.tar.gz.version")
     screen, code = dorx([], [
         ("Deck or folder", f'"{alone / "one.inp"}"'),
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
         ("or N for none", "you@example.com"),
+        (f"The server has Docker image v0.9. Download {version}", ""),
         ("gave warnings, see above. Run anyway? [y/N]", "y"),
     ])
     print(screen)
+    check("the newer image is on the server",
+          server("cat ~jdoe/.ccx-submit/*.version").strip() == version)
     check("one deck has started", "Started one_ccx on wsl" in screen and code == 0)
     check("it shows what the conversion left out", "*DAMAGE INITIATION" in screen)
     mail = wait_for_mail("one_ccx finished")

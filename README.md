@@ -21,6 +21,18 @@ server with Docker that you can log in to over SSH.
 You do not have to install anything on the server. DORX puts its scripts there itself,
 in `~/.ccx-submit`, and offers to download the Docker image.
 
+## Updates
+
+DORX updates itself: at every start it looks for a newer release on GitHub and installs it.
+Your `servers.ini` is not part of a release, so an update never changes it. Without an
+internet connection, DORX works with the version you have.
+
+The server downloads the newest [ccxdocker](https://github.com/sandervdbroek/ccxdocker)
+image. When there is a newer one, DORX asks whether to replace it. If the server has no
+internet connection, put `ccx-mumps-amd64.tar.gz` from the
+[ccxdocker releases](https://github.com/sandervdbroek/ccxdocker/releases/latest) there yourself,
+at `image_file`. DORX does not replace an image that you put there.
+
 ## Run
 
 Drop a folder or a deck on `dorx.bat`, or double-click it and type the path. With a deck,
@@ -52,12 +64,12 @@ have started.
 | `image_file` | Where the Docker image is kept on the server. |
 | `unload_image` | `yes` removes the image from Docker when your last job has ended. It is loaded again when needed. |
 
-## Dependencies
+## Development
 
-- [ccxdocker](https://github.com/sandervdbroek/ccxdocker) runs the jobs. It is a git
-  submodule, fixed to one version, so a new ccxdocker does not change DORX by itself.
+- [ccxdocker](https://github.com/sandervdbroek/ccxdocker) runs the jobs. Its scripts are
+  a git submodule and part of every DORX release; its image is downloaded separately.
 - [abq2ccx](https://github.com/sandervdbroek/abq2ccx) converts Abaqus decks. It is part of
-  the ccxdocker image, so its version follows from the ccxdocker release.
+  the ccxdocker image.
 
 Clone with the submodule:
 
@@ -65,20 +77,14 @@ Clone with the submodule:
 git clone --recurse-submodules https://github.com/sandervdbroek/dorx.git
 ```
 
-To use another ccxdocker release, check it out in the submodule and set the same version in
-`$CcxDocker` at the top of `dorx.ps1`:
+To use the scripts of a newer ccxdocker release:
 
 ```bash
-git -C ccxdocker fetch --tags && git -C ccxdocker checkout v1.2
+git submodule update --remote
 ```
 
-DORX does not replace an image that is already on a server. To get the new one, run
-`~/.ccx-submit/ccx-submit --unload` there and delete `image_file`.
-
-## Tests and releases
-
 GitHub tests every push on Windows, with a Linux server in WSL that really runs the jobs.
-Pushing a tag also publishes `dorx.zip` as a release:
+Pushing a tag also publishes `dorx.zip` as a release, which everyone's DORX then installs:
 
 ```bash
 git tag v1.0 && git push origin v1.0

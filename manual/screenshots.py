@@ -139,6 +139,12 @@ class Console:
         self.process.wait(20)
 
 
+def wait_until_idle():
+    """The number of free CPUs on the screenshots should not depend on what ran before."""
+    while float(server("cut -d' ' -f1 /proc/loadavg")) > 0.4:
+        time.sleep(3)
+
+
 def wait_for_mail(subject):
     for _ in range(60):
         if subject in server("cat /tmp/mail.txt 2>/dev/null || true"):
@@ -186,6 +192,7 @@ try:
     (DORX / "servers.ini").write_text(settings.replace("smtp.example.com", "127.0.0.1"))
 
     # The first job: the example, a new server and no image yet.
+    wait_until_idle()
     dorx = Console(str(DORX / "example" / "cantilever.inp"))
     dorx.answer("from Abaqus anyway? [y/N]", "", "first-1-start")
     dorx.answer("Number [1]", "1")
@@ -204,6 +211,7 @@ try:
     study = DORX.parent / "My study"
     shutil.copytree(HERE.parent / "tests" / "My study", study)
     explorer(study, "several-1-decks")
+    wait_until_idle()
     dorx = Console(str(study))
     dorx.answer("Decks to run, such as 2 or 1,3-5 [all]", "", "several-2-list")
     dorx.answer("Convert them to CalculiX? [Y/n]", "")

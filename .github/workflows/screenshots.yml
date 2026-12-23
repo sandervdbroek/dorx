@@ -19,6 +19,7 @@ jobs:
           submodules: true
       - name: Install Ubuntu in WSL
         run: |
+          "[wsl2]`nprocessors=4" | Set-Content "$HOME\.wslconfig"
           wsl --install Ubuntu-24.04 --no-launch
           wsl -d Ubuntu-24.04 -u root -- uname -a
       - name: Take the screenshots

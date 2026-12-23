@@ -7,10 +7,9 @@ param([string]$Deck, [string]$Config)
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-# The Docker image with CalculiX and abq2ccx. The scripts that run it on the server
-# are in the ccxdocker folder; the README explains how to update both.
-$CcxDocker = 'v1.1'
-$ImageUrl = "https://github.com/sandervdbroek/ccxdocker/releases/download/$CcxDocker/ccx-mumps-amd64.tar.gz"
+# DORX updates itself from the releases of dorx. The Docker image with CalculiX and
+# abq2ccx comes from the releases of ccxdocker.
+$GitHub = 'https://github.com/sandervdbroek'
 if (-not $Config) { $Config = Join-Path $PSScriptRoot 'servers.ini' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 
@@ -32,10 +31,94 @@ $Splash = @'
 
 function Show-Splash {
     Write-Host ''
-    foreach ($line in $Splash -split "`r?`n") {
+    $text = $Splash
+    if (Get-DorxVersion) { $text = $text -replace 'calculiX', "calculiX $(Get-DorxVersion)" }
+    foreach ($line in $text -split "`r?`n") {
         $line = $line.PadRight(42)
         Write-Host $line.Substring(0, 42) -ForegroundColor Cyan -NoNewline
         Write-Host $line.Substring(42) -ForegroundColor White
+    }
+}
+
+# ------------------------------------------------------------------- updates
+
+# The newest release of a repository, such as v1.2, or '' if this PC cannot reach GitHub.
+function Get-LatestRelease([string]$Repository) {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol =
+            [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $request = [Net.WebRequest]::Create("$GitHub/$Repository/releases/latest")
+        $request.AllowAutoRedirect = $false
+        $request.Timeout = 5000
+        if ($request.Proxy) { $request.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
+        $response = $request.GetResponse()
+        $address = "$($response.Headers['Location'])"
+        $response.Close()
+        if ($address -match '/releases/tag/(v\d+(\.\d+)+)$') { return $Matches[1] }
+    } catch {
+        # Without a connection, DORX works with what it has.
+        Write-Verbose $_.Exception.Message
+    }
+    ''
+}
+
+function Test-Newer([string]$Latest, [string]$Current) {
+    $Latest -and $Current -match '^v\d+(\.\d+)+$' -and
+        [version]$Latest.Substring(1) -gt [version]$Current.Substring(1)
+}
+
+# The version of this DORX. A git clone has none, and does not update itself.
+function Get-DorxVersion {
+    $file = Join-Path $PSScriptRoot 'version.txt'
+    if (Test-Path -LiteralPath $file) { "$(Get-Content -LiteralPath $file -TotalCount 1)".Trim() }
+}
+
+# Replace DORX with the newest release. Returns $true if it has to start again.
+# Your servers.ini is not part of a release and stays as it is.
+function Update-Dorx {
+    $current = Get-DorxVersion
+    if (-not $current) { return $false }
+    $latest = Get-LatestRelease 'dorx'
+    if (-not (Test-Newer $latest $current)) { return $false }
+
+    Write-Title "Updating DORX from $current to $latest"
+    $ProgressPreference = 'SilentlyContinue'
+    $folder = Join-Path ([IO.Path]::GetTempPath()) "dorx-$([Guid]::NewGuid())"
+    $files = @()
+    try {
+        $null = New-Item -ItemType Directory $folder
+        $zip = Join-Path $folder 'dorx.zip'
+        $client = New-Object Net.WebClient
+        if ($client.Proxy) { $client.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
+        $client.DownloadFile("$GitHub/dorx/releases/download/$latest/dorx.zip", $zip)
+        Expand-Archive -LiteralPath $zip -DestinationPath $folder
+        $new = (Get-Item -LiteralPath (Join-Path $folder 'dorx')).FullName
+        if ("$(Get-Content -LiteralPath (Join-Path $new 'version.txt'))".Trim() -ne $latest) {
+            throw 'the download is not complete'
+        }
+        # The version goes last: if something fails halfway, the next start tries again.
+        $files = @(Get-ChildItem -LiteralPath $new -Recurse -File |
+            ForEach-Object { $_.FullName.Substring($new.Length + 1) } |
+            Where-Object { $_ -ne 'servers.ini' } | Sort-Object { $_ -eq 'version.txt' })
+        foreach ($file in $files) {
+            $target = Join-Path $PSScriptRoot $file
+            $null = New-Item -ItemType Directory -Force (Split-Path -Parent $target)
+            Copy-Item -LiteralPath (Join-Path $new $file) "$target.new" -Force
+        }
+        foreach ($file in $files) {
+            $target = Join-Path $PSScriptRoot $file
+            try { Move-Item -LiteralPath "$target.new" $target -Force }
+            catch { if ($file -notlike '*.pdf') { throw } }  # the manual can be open
+        }
+        return $true
+    } catch {
+        Write-Note "  The update did not work, so this is still ${current}: $($_.Exception.Message)"
+        return $false
+    } finally {
+        foreach ($file in $files) {
+            Remove-Item -LiteralPath (Join-Path $PSScriptRoot "$file.new") -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
@@ -257,6 +340,7 @@ awk '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2}
      END {printf "memory=%.0f GB free of %.0f GB\n", a/1048576, t/1048576}' /proc/meminfo
 [ ! -d "$dir" ] || echo "disk=$(df -Ph "$dir" | awk 'NR == 2 {print $4}') free"
 [ ! -f "$image_file" ] || echo "has_file=yes"
+[ ! -f "$image_file.version" ] || echo "image_version=$(cat "$image_file.version")"
 if error=$(docker info 2>&1 >/dev/null); then
   echo "docker=yes"
   ! docker image inspect ccx-mumps >/dev/null 2>&1 || echo "has_image=yes"
@@ -499,6 +583,30 @@ function Select-Server($Servers) {
     }
 }
 
+# Let the server download the Docker image, and load it if Docker has an older one.
+function Update-Image($Session, [string]$File, [string]$Version) {
+    $url = "$GitHub/ccxdocker/releases/latest/download/ccx-mumps-amd64.tar.gz"
+    if ($Version) { $url = $url -replace 'latest/download', "download/$Version" }
+    Write-Host '  Downloading...'
+    $script = @'
+file=$1 url=$2 version=$3
+mkdir -p "$(dirname "$file")" || exit
+if command -v curl >/dev/null; then
+  curl -fsSL --connect-timeout 20 -o "$file.part" "$url"
+else
+  wget -nv -T 20 -t 2 -O "$file.part" "$url"
+fi && mv -f "$file.part" "$file" || exit
+if [ -n "$version" ]; then echo "$version" > "$file.version"; else rm -f "$file.version"; fi
+# Jobs that are running keep the old image.
+if old=$(docker image inspect --format '{{.Id}}' ccx-mumps 2>/dev/null); then
+  docker load --input "$file" >/dev/null && docker tag ccx-mumps:amd64 ccx-mumps || exit
+  docker rmi "$old" >/dev/null 2>&1 || true
+fi
+'@
+    $null = Assert-Remote $Session "set -- $(Quote $File) $(Quote $url) $(Quote $Version)`n$script" (
+        "The server could not download the image. Download it on this PC from`n$url`nand put it at $File on the server.")
+}
+
 # Make sure that the job can start and that it survives the end of this connection.
 # Returns $true if this window has to stay open until the job ends.
 function Initialize-Server($Session, $Status) {
@@ -508,20 +616,18 @@ function Initialize-Server($Session, $Status) {
         }
         $null = Assert-Remote $Session "mkdir -p $(Quote $Status['linux_dir'])" 'Could not create the folder.'
     }
+    $file = $Status['image_file']
+    $latest = Get-LatestRelease 'ccxdocker'
     if (-not $Status['has_image'] -and -not $Status['has_file']) {
-        $file = $Status['image_file']
         if (-not (Read-YesNo "The Docker image is not on the server. Download it (about 70 MB) to ${file}?" $true)) {
             throw "Stopped. Put the image at $file yourself, or change image_file in the settings."
         }
-        Write-Host '  Downloading...'
-        $null = Assert-Remote $Session @"
-mkdir -p "`$(dirname $(Quote $file))" || exit
-if command -v curl >/dev/null; then
-  curl -fsSL --connect-timeout 20 -o $(Quote "$file.part") $ImageUrl
-else
-  wget -nv -T 20 -t 2 -O $(Quote "$file.part") $ImageUrl
-fi && mv -f $(Quote "$file.part") $(Quote $file)
-"@ "The server could not download the image. Download it on this PC from`n$ImageUrl`nand put it at $file on the server."
+        Update-Image $Session $file $latest
+    } elseif (Test-Newer $latest $Status['image_version']) {
+        if (Read-YesNo "The server has Docker image $($Status['image_version']). Download $latest (about 70 MB)?" $true) {
+            try { Update-Image $Session $file $latest }
+            catch { Write-Note "  $($_.Exception.Message)`n  The jobs use the image that is there." }
+        }
     }
     if ($Status['stops_at_logout']) {
         Write-Note '  Docker on this server stops when you log out, and your job with it.'
@@ -713,6 +819,11 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
 
 $session = $null
 $exitCode = 0
+if (-not $env:DORX_UPDATED -and (Update-Dorx)) {
+    $env:DORX_UPDATED = 'yes'
+    & $PSCommandPath -Deck $Deck -Config $Config
+    exit $LASTEXITCODE
+}
 Show-Splash
 try {
     $settings = Read-Settings $Config
