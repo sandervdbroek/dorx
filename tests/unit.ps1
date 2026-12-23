@@ -7,7 +7,7 @@ $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [
 foreach ($function in $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     . ([scriptblock]::Create($function.Extent.Text))
 }
-$Solvers = @{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE CHOLESKY' }
+$Solvers = @{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE SCALING' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 $FileFacts = @{}
 $script:failed = 0

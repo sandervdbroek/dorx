@@ -557,8 +557,9 @@ function Set-Conversion($Decks) {
     }
 }
 
-# The solvers in the Docker image, as CalculiX calls them.
-$Solvers = [ordered]@{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE CHOLESKY' }
+# The solvers in the Docker image, as CalculiX calls them. ITERATIVE CHOLESKY is not one of
+# them, because it stops early: on a block with a point load it was 2 to 4 % off.
+$Solvers = [ordered]@{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE SCALING' }
 
 function Read-Solver([string]$Default) {
     while ($true) {

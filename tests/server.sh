@@ -12,4 +12,7 @@ mkdir -p /run/sshd
 docker info >/dev/null 2>&1 || service docker start
 for i in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
 docker info --format 'Docker {{.ServerVersion}} on {{.OperatingSystem}}, {{.Architecture}}'
-setsid nohup python3 "$(dirname "$0")/mail_server.py" >/tmp/mail_server.log 2>&1 </dev/null &
+# As a service, because WSL ends the programs that this script leaves in the background.
+systemd-run --quiet --unit=mail python3 "$(realpath "$(dirname "$0")")/mail_server.py"
+for i in $(seq 30); do (: </dev/tcp/127.0.0.1/25) 2>/dev/null && exit; sleep 0.5; done
+systemctl status mail; exit 1

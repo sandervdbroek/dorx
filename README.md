@@ -8,6 +8,9 @@ with how many threads, and one after another or at the same time. It shows how b
 server is, converts Abaqus decks, uploads everything and starts the jobs. You get an
 email with a link to the results when all have ended.
 
+New to CalculiX, Docker or DORX? Read the [user manual](manual/DORX%20manual.pdf). It has
+screenshots of every step and a list of the Abaqus features that work.
+
 ## Install
 
 You need Windows 10 or 11 with its OpenSSH client (normally installed), and a Linux
@@ -45,6 +48,10 @@ have started.
   be written with `/`, as in `*INCLUDE, INPUT=mesh/part.inp`.
 - **At the same time.** Every job needs its own memory. DORX compares the threads with
   the free CPUs, but it cannot know how much memory your models need.
+- **Solver.** MUMPS is normally the best. If you have problems with it, choose `spooles`, the
+  classic CalculiX solver, or `iterative`, which needs less memory but can crash on contact
+  with friction. DORX writes your choice in the copies of the decks on the server, also when a
+  deck names another solver.
 - **Stopping.** The `kill` command that DORX shows stops the running jobs and cancels the
   rest. `docker stop <name>` stops one job, after which the next one starts.
 - **Password.** You enter it once per submission, because everything uses one connection.
@@ -61,6 +68,7 @@ have started.
 | `linux_dir` | Folder for your jobs, as the server sees it. Each submission gets its own subfolder, with a folder per deck if there are several. |
 | `windows_dir` | The same folder as Windows sees it, such as `X:\jdoe\calculix`. The email links to it. |
 | `threads` | Number of threads per job to suggest. It suggests fewer if the server is busy. |
+| `solver` | Solver to suggest: `mumps`, `spooles` or `iterative`. |
 | `image_file` | Where the Docker image is kept on the server. |
 | `unload_image` | `yes` removes the image from Docker when your last job has ended. It is loaded again when needed. |
 

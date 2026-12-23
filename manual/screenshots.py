@@ -151,7 +151,7 @@ def wait_for_mail(subject):
         if subject in server("cat /tmp/mail.txt 2>/dev/null || true"):
             return
         time.sleep(2)
-    print(server("""docker ps --all; ps -ef | tail -n 25; cat /tmp/mail_server.log
+    print(server("""docker ps --all; ps -ef | tail -n 25; journalctl --unit=mail --no-pager
                     find /pool/jdoe -type f -exec ls -l {} +
                     find /pool/jdoe -name '*.log' -exec tail -n 8 {} +; true"""))
     raise SystemExit(f"no mail about {subject}")
