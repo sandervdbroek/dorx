@@ -394,7 +394,7 @@ function Read-Threads($Status, [int]$Wanted, [bool]$CanSwitch, [int]$Count) {
             continue
         }
         if ($threads -le [Math]::Max(1, $free) -or
-            (Read-YesNo "Only about $free CPUs are free, so everyone's jobs will slow down. Use $threads anyway?" $false)) {
+            (Read-YesNo "That is more than the free CPUs (about $free), so everyone's jobs will slow down. Use $threads anyway?" $false)) {
             return $threads
         }
     }
@@ -576,7 +576,7 @@ function Read-Parallel([int]$Count, [int]$Threads, [int]$Free) {
         $number = 0
         if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $Count) { continue }
         if ($number -eq 1 -or $number * $Threads -le $Free -or
-            (Read-YesNo "That takes $($number * $Threads) CPUs, but only about $Free are free. Do it anyway?" $false)) {
+            (Read-YesNo "That takes $($number * $Threads) CPUs, more than the free ones (about $Free). Do it anyway?" $false)) {
             return $number
         }
     }

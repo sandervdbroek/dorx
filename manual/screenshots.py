@@ -142,7 +142,7 @@ class Console:
 
 def wait_until_idle():
     """The number of free CPUs on the screenshots should not depend on what ran before."""
-    while float(server("cut -d' ' -f1 /proc/loadavg")) > 0.4:
+    while float(server("cut -d' ' -f1 /proc/loadavg")) > 0.15:
         time.sleep(3)
 
 
