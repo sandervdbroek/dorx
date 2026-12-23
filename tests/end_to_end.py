@@ -318,7 +318,7 @@ try:
     check("the server already has the viewer", "ccxview.html  100%" not in screen and "Downloading ccxview" not in screen)
     mail = quopri.decodestring(wait_for_mail("one_ccx finished").encode()).decode()
     folder = max(pathlib.Path(POOL).glob("one_*"), key=lambda path: path.name)
-    page = (folder / "one_ccx.html").read_text() if (folder / "one_ccx.html").exists() else ""
+    page = (folder / "one_ccx.html").read_text(encoding="utf-8") if (folder / "one_ccx.html").exists() else ""
     check("there is a page with the results", '"name": "/one_ccx.frd"' in page and "Basem Rajjoub" in page
           and "3D view  *.html" in screen)
     check("the email links to that page", re.search(r'href="file://wsl.localhost/[^"]*/one_ccx.html"', mail))
