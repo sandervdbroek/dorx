@@ -16,7 +16,7 @@ function Check($Name, $Ok) {
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
 $null = New-Item -ItemType Directory $folder
 
-$session = Connect-Server @{ name = 'test'; host = '127.0.0.1'; user = 'alice'; port = '2222' }
+$session = Connect-Server @{ name = 'test'; host = '127.0.0.1'; user = 'jdoe'; port = '2222' }
 $result = Invoke-Remote $session "echo 'a b'; printf 'caf\303\251'; exit 7"
 Check 'output and exit code' ($result.Code -eq 7 -and $result.Lines.Count -eq 2 -and $result.Lines[1] -eq "caf$([char]233)")
 Check 'no output' ((Invoke-Remote $session 'true').Lines.Count -eq 0)

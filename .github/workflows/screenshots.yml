@@ -1,0 +1,35 @@
+# Takes the screenshots for the manual. Start it by hand when DORX looks different.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [manual/screenshots.py, .github/workflows/screenshots.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Install Ubuntu in WSL
+        run: |
+          wsl --install Ubuntu-24.04 --no-launch
+          wsl -d Ubuntu-24.04 -u root -- uname -a
+      - name: Take the screenshots
+        shell: bash
+        run: |
+          pip install --quiet pywin32 pillow
+          powershell -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' || true
+          bash make-zip.sh && mkdir /c/dorx-manual && unzip -q dorx.zip -d /c/dorx-manual
+          python manual/screenshots.py 'C:\dorx-manual\dorx' shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots

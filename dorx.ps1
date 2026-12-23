@@ -590,8 +590,11 @@ function Convert-Decks($Session, $Decks, [string]$Submit) {
         # With several decks, only show what needs attention.
         $show = $Decks.Count -eq 1 -or $result.Code -ne 0
         if ($Decks.Count -gt 1) { Write-Host "  $($deck.name)" -ForegroundColor White }
+        $explained = $result.Code -ne 3
         foreach ($line in $result.Lines) {
-            if ($line -match '^Notes \(') { break }
+            if ($line -match '^(Warnings \(|Reduced physics)') { $explained = $true }
+            # The notes only matter if they are the only explanation of what was left out.
+            if ($line -match '^Notes \(' -and $explained) { break }
             if ($show) { Write-Host "  $line" }
         }
         if ($result.Code -ne 0 -and $result.Code -ne 3) {

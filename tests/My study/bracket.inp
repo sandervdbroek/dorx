@@ -30,10 +30,11 @@
 *Boundary
 Fix, ENCASTRE
 *Step, name=Load, nlgeom=NO
-*Magic keyword
 *Static
 1., 1., 1e-05, 1.
 *Cload
 Tip, 3, -10.
+*Dsload
+Top, P, 1.
 *Output, field, variable=PRESELECT
 *End Step

@@ -1,0 +1,223 @@
+"""Take the screenshots of the manual, on a Windows machine of GitHub.
+
+usage: python screenshots.py FOLDER_WITH_DORX FOLDER_FOR_THE_SCREENSHOTS
+
+Starts DORX in a real console window, types the answers and photographs the windows.
+The server is the Ubuntu in WSL of the tests, with /pool as drive X:.
+"""
+import ctypes
+import ctypes.wintypes
+import pathlib
+import shutil
+import subprocess
+import sys
+import time
+import winreg
+
+import win32con
+import win32console
+import win32file
+import win32gui
+from PIL import ImageGrab
+
+HERE = pathlib.Path(__file__).resolve().parent
+DORX = pathlib.Path(sys.argv[1]).resolve()
+OUT = pathlib.Path(sys.argv[2]).resolve()
+OUT.mkdir(parents=True, exist_ok=True)
+DISTRO = "Ubuntu-24.04"
+PASSWORD = "manual-only"
+COLUMNS, ROWS = 98, 36
+
+
+def server(command):
+    return subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "bash", "-c", command],
+                          stdout=subprocess.PIPE, check=True).stdout.decode()
+
+
+def photograph(window, name):
+    win32gui.SetWindowPos(window, win32con.HWND_TOPMOST, 10, 10, 0, 0, win32con.SWP_NOSIZE)
+    time.sleep(0.5)
+    # The visible frame, without the shadow around it.
+    frame = ctypes.wintypes.RECT()
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(window, 9, ctypes.byref(frame), ctypes.sizeof(frame))
+    image = ImageGrab.grab((frame.left, frame.top, frame.right, frame.bottom))
+    image.save(OUT / f"{name}.png")
+    print(name, image.size, flush=True)
+
+
+def find_window(kind, title=""):
+    found = []
+
+    def look(window, _):
+        if (win32gui.IsWindowVisible(window) and win32gui.GetClassName(window) == kind
+                and title.lower() in win32gui.GetWindowText(window).lower()):
+            found.append(window)
+
+    for _ in range(60):
+        win32gui.EnumWindows(look, None)
+        if found:
+            return found[0]
+        time.sleep(0.5)
+    raise SystemExit(f"no window {kind} {title}")
+
+
+def explorer(folder, name, size=(860, 420)):
+    subprocess.Popen(["explorer.exe", str(folder)])
+    window = find_window("CabinetWClass", pathlib.PureWindowsPath(folder).name)
+    win32gui.SetWindowPos(window, win32con.HWND_TOPMOST, 10, 10, *size, 0)
+    time.sleep(4)
+    photograph(window, name)
+    win32gui.PostMessage(window, win32con.WM_CLOSE, 0, 0)
+    time.sleep(1)
+
+
+class Console:
+    """dorx.bat in a console window of its own."""
+
+    def __init__(self, *arguments):
+        self.process = subprocess.Popen(["cmd.exe", "/c", str(DORX / "dorx.bat"), *arguments],
+                                        cwd=DORX, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        time.sleep(2)
+        try:
+            win32console.FreeConsole()
+        except win32console.error:
+            pass
+        win32console.AttachConsole(self.process.pid)
+        access = win32con.GENERIC_READ | win32con.GENERIC_WRITE
+        share = win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE
+        self.screen, self.keyboard = (
+            win32console.PyConsoleScreenBufferType(
+                win32file.CreateFile(device, access, share, None, win32con.OPEN_EXISTING, 0, None))
+            for device in ("CONOUT$", "CONIN$"))
+        self.window = win32console.GetConsoleWindow()
+        self.position = 0
+
+    def text(self):
+        width = self.screen.GetConsoleScreenBufferInfo()["Size"].X
+        bottom = self.screen.GetConsoleScreenBufferInfo()["CursorPosition"].Y + 1
+        lines = [self.screen.ReadConsoleOutputCharacter(width, win32console.PyCOORDType(0, y)).rstrip()
+                 for y in range(bottom)]
+        return "\n".join(lines)
+
+    def press(self, character):
+        for down in (True, False):
+            key = win32console.PyINPUT_RECORDType(win32console.KEY_EVENT)
+            key.KeyDown = down
+            key.RepeatCount = 1
+            key.Char = character
+            key.VirtualKeyCode = win32con.VK_RETURN if character == "\r" else 0
+            self.keyboard.WriteConsoleInput([key])
+
+    def answer(self, question, text, shot=None):
+        """Wait for the question, type the answer, take a screenshot and press Enter."""
+        for _ in range(900):
+            found = self.text().find(question, self.position)
+            if found >= 0:
+                break
+            if self.process.poll() is not None:
+                raise SystemExit(f"DORX stopped before: {question}")
+            time.sleep(0.2)
+        else:
+            raise SystemExit(f"{self.text()}\nDORX did not ask: {question}")
+        self.position = found + len(question)
+        time.sleep(0.5)
+        for character in text:
+            self.press(character)
+        if shot:
+            photograph(self.window, shot)
+        self.press("\r")
+
+    def finish(self, name):
+        found = "Press any key to continue"
+        for _ in range(900):
+            if found in self.text()[self.position:]:
+                break
+            time.sleep(0.2)
+        photograph(self.window, name)
+        (OUT / f"{name}.txt").write_text(self.text(), encoding="utf-8")
+        self.press(" ")
+        self.process.wait(20)
+
+
+def wait_for_mail(subject):
+    for _ in range(60):
+        if subject in server("cat /tmp/mail.txt 2>/dev/null || true"):
+            return
+        time.sleep(2)
+    raise SystemExit(f"no mail about {subject}")
+
+
+# Larger letters in the console, and the classic console window.
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Console") as key:
+    winreg.SetValueEx(key, "FaceName", 0, winreg.REG_SZ, "Consolas")
+    for name, value in {"FontFamily": 0x36, "FontWeight": 400, "FontSize": 18 << 16,
+                        "WindowSize": ROWS << 16 | COLUMNS, "ScreenBufferSize": 2000 << 16 | COLUMNS,
+                        "QuickEdit": 0}.items():
+        winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, value)
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Console\%%Startup") as key:
+    for name in "DelegationConsole", "DelegationTerminal":
+        winreg.SetValueEx(key, name, 0, winreg.REG_SZ, "{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}")
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER,
+                      r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as key:
+    winreg.SetValueEx(key, "HideFileExt", 0, winreg.REG_DWORD, 0)
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer"
+                      rf"\MountPoints2\##wsl.localhost#{DISTRO}#pool") as key:
+    winreg.SetValueEx(key, "_LabelFromReg", 0, winreg.REG_SZ, "pool")
+
+tests = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "wslpath", (HERE.parent / "tests").as_posix()],
+                       stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+print(server(f"hostname bigserver; bash '{tests}/server.sh' {PASSWORD}"))
+keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"])
+with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as hosts:
+    hosts.write("\n127.0.0.1 bigserver.example.com smallserver.example.com\n")
+subprocess.run(["net", "use", "X:", rf"\\wsl.localhost\{DISTRO}\pool"], check=True)
+
+try:
+    explorer(DORX, "folder")
+
+    settings = (DORX / "servers.ini.example").read_text()
+    shutil.copy(DORX / "servers.ini.example", DORX / "servers.ini")
+    notepad = subprocess.Popen(["notepad.exe", str(DORX / "servers.ini")])
+    window = find_window("Notepad", "servers.ini")
+    win32gui.SetWindowPos(window, win32con.HWND_TOPMOST, 10, 10, 860, 700, 0)
+    time.sleep(3)
+    photograph(window, "settings")
+    notepad.terminate()
+    (DORX / "servers.ini").write_text(settings.replace("smtp.example.com", "127.0.0.1"))
+
+    # The first job: the example, a new server and no image yet.
+    dorx = Console(str(DORX / "example" / "cantilever.inp"))
+    dorx.answer("from Abaqus anyway? [y/N]", "", "first-1-start")
+    dorx.answer("Number [1]", "1")
+    dorx.answer("(yes/no/[fingerprint])?", "yes", "first-2-new-server")
+    dorx.answer("password:", PASSWORD)
+    dorx.answer("Threads (1-", "2", "first-3-threads")
+    dorx.answer("or N for none", "")
+    dorx.answer("The Docker image is not on the server.", "", "first-4-image")
+    dorx.finish("first-5-started")
+    wait_for_mail("cantilever finished")
+    folder = next(pathlib.Path(r"X:\jdoe\calculix").glob("cantilever_*"))
+    explorer(folder, "first-6-results")
+    shutil.copytree(folder, OUT / "cantilever")
+
+    # A folder with several decks, some of them from Abaqus.
+    study = DORX.parent / "My study"
+    shutil.copytree(HERE.parent / "tests" / "My study", study)
+    explorer(study, "several-1-decks")
+    dorx = Console(str(study))
+    dorx.answer("Decks to run, such as 2 or 1,3-5 [all]", "", "several-2-list")
+    dorx.answer("Convert them to CalculiX? [Y/n]", "")
+    dorx.answer("Number [1]", "")
+    dorx.answer("password:", PASSWORD)
+    dorx.answer("Threads per job", "1")
+    dorx.answer("How many at the same time", "2", "several-3-parallel")
+    dorx.answer("or N for none", "")
+    dorx.answer("gave warnings, see above. Run anyway? [y/N]", "n", "several-4-warning")
+    dorx.finish("several-5-started")
+    wait_for_mail("3 of 3 jobs finished")
+    folder = next(pathlib.Path(r"X:\jdoe\calculix").glob("My_study_*"))
+    explorer(folder, "several-6-results")
+    (OUT / "mail.txt").write_text(server("cat /tmp/mail.txt"), encoding="utf-8")
+finally:
+    ImageGrab.grab().save(OUT / "last-screen.png")
+    keep.terminate()

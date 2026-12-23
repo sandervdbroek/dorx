@@ -2,3 +2,5 @@
 servers.ini
 .DS_Store
 __pycache__/
+zip/
+dorx.zip

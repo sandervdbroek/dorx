@@ -21,7 +21,7 @@ import winpty
 TESTS = pathlib.Path(__file__).resolve().parent
 DORX = pathlib.Path(sys.argv[1]).resolve()
 DISTRO = "Ubuntu-24.04"
-POOL = rf"\\wsl.localhost\{DISTRO}\pool\alice\my jobs"
+POOL = rf"\\wsl.localhost\{DISTRO}\pool\jdoe\my jobs"
 SETTINGS = rf"""[email]
 to = me@example.com
 smtp_host = 127.0.0.1
@@ -29,14 +29,14 @@ smtp_port = 25
 smtp_security = none
 
 [defaults]
-user = alice
+user = jdoe
 port = 2222
 threads = 1
 unload_image = yes
 
 [wsl]
 host = 127.0.0.1
-linux_dir = /pool/alice/my jobs
+linux_dir = /pool/jdoe/my jobs
 windows_dir = {POOL}
 """
 
@@ -101,7 +101,7 @@ def wait_for_mail(subject, limit=120):
         if re.search(f"^Subject: .*{subject}", mail, re.M):
             return mail
         time.sleep(2)
-    raise SystemExit(f"no mail about {subject}:\n{mail}\n{server('tail -n 5 /pool/alice/*/*/*.log')}")
+    raise SystemExit(f"no mail about {subject}:\n{mail}\n{server('tail -n 5 /pool/jdoe/*/*/*.log')}")
 
 
 # Settings that do not exist yet.
@@ -146,21 +146,24 @@ try:
     ssh.mkdir(exist_ok=True)
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(ssh / "id_ed25519")], check=True)
     key = (ssh / "id_ed25519.pub").read_text().strip()
-    server(f"umask 077; mkdir -p ~/.ssh; echo '{key}' >> ~/.ssh/authorized_keys", "alice")
+    server(f"umask 077; mkdir -p ~/.ssh; echo '{key}' >> ~/.ssh/authorized_keys", "jdoe")
     alone = work / "alone"
     alone.mkdir()
     shutil.copy(study / "unused.inp", alone)
-    (alone / "one.inp").write_text((study / "plate 2.inp").read_text().replace(
-        "*INCLUDE, INPUT=mesh/elements.inp\n", (study / "mesh" / "elements.inp").read_text()))
+    deck = (study / "beam.inp").read_text()
+    (alone / "one.inp").write_text(deck.replace(
+        "210000., 0.3\n", "210000., 0.3\n*Damage Initiation, criterion=DUCTILE\n0.2, 0., 0.\n"))
     screen, code = dorx([], [
         ("Deck or folder", f'"{alone / "one.inp"}"'),
-        ("from Abaqus anyway? [y/N]", ""),
+        ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
         ("or N for none", "you@example.com"),
+        ("gave warnings, see above. Run anyway? [y/N]", "y"),
     ])
     print(screen)
-    check("one deck has started", "Started one on wsl" in screen and code == 0)
-    mail = wait_for_mail("one finished")
+    check("one deck has started", "Started one_ccx on wsl" in screen and code == 0)
+    check("it shows what the conversion left out", "*DAMAGE INITIATION" in screen)
+    mail = wait_for_mail("one_ccx finished")
     check("the email goes to the address that was typed", "\nTo: you@example.com" in mail)
     time.sleep(10)
     check("the image is removed after the last job",
