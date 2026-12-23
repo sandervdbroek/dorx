@@ -17,6 +17,10 @@ from = me@example.com
 ; Settings for all servers. Each can also be set, or changed, per server.
 user = jdoe
 
+; Where to look for decks if you double-click dorx.bat instead of dropping a
+; deck or folder on it. Without this setting, that is the folder of dorx.bat.
+; decks_dir = C:\Users\jdoe\Documents\calculix
+
 ; Number of threads per job to suggest. It suggests fewer if the server is busy.
 threads = 16
 

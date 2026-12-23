@@ -94,6 +94,7 @@ foreach ($text in 'ccxview 1', 'ccxview 2') {
 $script:answers = @()
 function Read-Host([string]$Question) {
     if (-not $script:answers.Count) { throw "not expected: $Question" }
+    $script:question = $Question
     $script:answers[0]
     $script:answers = @($script:answers | Select-Object -Skip 1)
 }
@@ -130,6 +131,56 @@ foreach ($use in 1, 2, 4) {
 }
 Check 'nothing is left behind' (-not (Get-ChildItem $folder -Filter *.new) -and
     -not (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'dorx-*'))
+
+# Which decks DORX starts with.
+foreach ($name in 'decks/a.inp', 'decks/b.inp', 'other/one.inp', 'none/readme.txt') {
+    $file = Join-Path $folder $name
+    $null = New-Item -ItemType Directory -Force (Split-Path -Parent $file)
+    [IO.File]::WriteAllText($file, "*STEP`n*STATIC`n*END STEP`n")
+}
+$decksDir = Join-Path $folder 'decks'
+$other = Join-Path $folder 'other'
+function Pick([string]$Path, [string]$Default, [string[]]$Answers) {
+    $script:answers = @($Answers)
+    $picked = Select-Decks $Path $Default 6>$null
+    if ($script:answers.Count) { 'too few questions'; return }
+    @($picked | ForEach-Object { $_.name }) -join ','
+}
+Check 'Enter runs all decks in the default folder' ((Pick '' $decksDir @('')) -eq 'a,b')
+Check 'some decks in the default folder' ((Pick '' $decksDir @('nonsense', '9', '2')) -eq 'b')
+Check 'another folder than the default' ((Pick '' $decksDir @("`"$other`"")) -eq 'one')
+Check 'another folder that does not exist' ((Pick '' $decksDir @('C:\no', $other)) -eq 'one')
+Check 'it asks before it runs the only deck in the default folder' ((Pick '' $other @('')) -eq 'one')
+Check 'a default folder without decks' ((Pick '' (Join-Path $folder 'none') @($other)) -eq 'one')
+Check 'a default folder that does not exist' ((Pick '' 'C:\no such folder' @($other)) -eq 'one')
+Check 'a deck that you drop does not ask' ((Pick (Join-Path $other 'one.inp') $decksDir @()) -eq 'one')
+
+# When DORX asks about a newer image.
+$status = Get-ServerStatus $session @{ linux_dir = '/tmp'; image_file = '/tmp/big.bin' }
+Check 'the date of an image that is only a file' (
+    $status['has_file'] -and -not $status['has_image'] -and $status['image_date'] -match '^20\d\d-\d\d-\d\d$')
+$newest = 'v1.10'
+function Get-LatestRelease { $newest }
+function Update-Image { $script:updated = $true }
+function Remove-OldImages { }
+function Offer([string]$Version, [string[]]$Answers) {
+    $script:answers = @($Answers)
+    $script:question = ''
+    $script:updated = $false
+    $null = Initialize-Image $session @{ has_image = 'yes'; image_version = $Version; image_date = '2026-01-02'
+                                         image_file = '/tmp/a b/image.tar.gz' } 6>&1
+    if ($script:answers.Count) { 'too few questions' } else { "$script:updated" }
+}
+Check 'an image of an unknown version can be replaced' ((Offer '' @('')) -eq 'True' -and $script:question -like
+    '*a Docker image from 2026-01-02, which DORX did not download. Download v1.10 *')
+Check 'or kept' ((Offer '' @('n')) -eq 'False' -and
+    (Invoke-Remote $session "cat '/tmp/a b/image.tar.gz.version'").Text -ceq 'kept v1.10')
+Check 'then it does not ask again' ((Offer 'kept v1.10' @()) -eq 'False' -and -not $script:question)
+Check 'until there is a newer one' ((Offer 'kept v1.9' @('y')) -eq 'True')
+Check 'an image that DORX downloaded' ((Offer 'v1.9' @('')) -eq 'True' -and $script:question -like '*has Docker image v1.9. *')
+Check 'the newest image asks nothing' ((Offer 'v1.10' @()) -eq 'False' -and -not $script:question)
+$newest = ''
+Check 'without a connection it asks nothing' ((Offer '' @()) -eq 'False' -and -not $script:question)
 Disconnect-Server $session
 Remove-Item -Recurse $folder
 exit $script:failed

@@ -265,8 +265,10 @@ try:
                 printf 'FROM scratch\nLABEL org.opencontainers.image.title=ccx-mumps name=%s\n' $name | docker build -q -t $name -
               done
               docker create --name busy ccx-mumps:busy /job""")
+    # DORX starts with the decks in its own folder, but another one has to run.
+    shutil.copy(study / "beam.inp", DORX / "not this one.inp")
     screen, code = dorx([], [
-        ("Deck or folder", f'"{alone / "one.inp"}"'),
+        ("or the path of another deck or folder [all]", f'"{alone / "one.inp"}"'),
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
         ("Solver (mumps, spooles or iterative) [mumps]", "nothing"),
@@ -278,6 +280,8 @@ try:
         ("approximate what CalculiX does not have (A)? [N]", "y"),
     ])
     print(screen)
+    (DORX / "not this one.inp").unlink()
+    check("it lists the decks in its own folder", "1  not this one.inp" in screen)
     check("the newer image is on the server",
           server("cat ~jdoe/.ccx-submit/*.version").strip() == version)
     images = server("docker images --all --format '{{.Repository}}:{{.Tag}}'").split()
@@ -297,23 +301,31 @@ try:
     check("the image is removed after the last job", image_is_removed())
 
     # The image with the scripts of this version of ccxdocker, which may not be released yet.
-    # A deck with a Riks step, which needs an approximation.
+    # Somebody loaded it by hand, so DORX does not know its version.
+    # A deck with a Riks step, which needs an approximation, in a default folder.
     server(f"""set -e; file=~jdoe/.ccx-submit/ccx-mumps-amd64.tar.gz; docker load -q -i $file; cd "$(mktemp -d)"
                cp '{in_wsl(CCXDOCKER)}'/docker/* .; sed -i 's/\\r$//' *
                printf 'FROM ccx-mumps:amd64\nUSER root\nCOPY * /usr/local/bin/\nRUN chmod 755 /usr/local/bin/*\nUSER 1000:1000\n' > Dockerfile
                docker build -q -t ccx-mumps:amd64 .; docker save ccx-mumps:amd64 | gzip -1 > new; cat new > $file
-               docker images -aq | sort -u | xargs docker rmi -f; rm /tmp/mail.txt""")
+               docker images -aq | sort -u | xargs docker rmi -f; docker load -q -i $file
+               docker tag ccx-mumps:amd64 ccx-mumps; rm $file.version /tmp/mail.txt""")
+    (DORX / "servers.ini").write_text(SETTINGS.replace("[defaults]", f"[defaults]\ndecks_dir = {alone}"))
     (alone / "one.inp").write_text(deck.replace("nlgeom=NO", "nlgeom=YES").replace("*Static", "*Static, riks"))
-    screen, code = dorx([str(alone / "one.inp")], [
+    screen, code = dorx([], [
+        ("or the path of another deck or folder [all]", ""),
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
         ("Solver (mumps, spooles or iterative) [mumps]", ""),
         ("Only for non-commercial work. [y/N]", "y"),
         ("or N for none", ""),
+        (f", which DORX did not download. Download {version} (about 70 MB)? [Y/n]", "n"),
         ("approximate what CalculiX does not have (A)? [N]", "a"),
         ("Run it like this? [y/N]", "y"),
     ])
     print(screen)
+    check("it asks about an image that was loaded by hand, and remembers a no",
+          re.search(r"has a Docker image from 20\d\d-\d\d-\d\d, which", screen)
+          and server("cat ~jdoe/.ccx-submit/*.version").strip() == f"kept {version}")
     check("it approximates a Riks step", "[APPROX] *STATIC, RIKS" in screen and code == 0)
     check("the server already has the viewer", "ccxview.html  100%" not in screen and "Downloading ccxview" not in screen)
     # The random line between the parts of the email can look like an encoded character.
@@ -333,6 +345,6 @@ try:
 finally:
     keep.terminate()
     os.remove(DORX / "servers.ini")
-    for name in "ccxview.html", "ccxview.txt":
+    for name in "ccxview.html", "ccxview.txt", "not this one.inp":
         (DORX / name).unlink(missing_ok=True)
 sys.exit(1 if check.failed else 0)

@@ -35,13 +35,16 @@ image. When there is a newer one, DORX asks whether to replace it, and then whet
 the older ones from Docker. Images that a job still uses are never removed. If the server has no
 internet connection, put `ccx-mumps-amd64.tar.gz` from the
 [ccxdocker releases](https://github.com/sandervdbroek/ccxdocker/releases/latest) there yourself,
-at `image_file`. DORX does not replace an image that you put there.
+at `image_file`. If the server has an image that DORX did not download, it shows the date of that
+image and asks the same. If you keep it, for example because you built it yourself, DORX asks
+again at the next release.
 
 ## Run
 
-Drop a folder or a deck on `dorx.bat`, or double-click it and type the path. With a deck,
-you can also choose the other decks in its folder. You can close the window when the jobs
-have started.
+Drop a folder or a deck on `dorx.bat`. With a deck, you can also choose the other decks in its
+folder. If you double-click `dorx.bat`, it lists the decks in the DORX folder, or in `decks_dir`
+from the settings, and you can choose from those or type another path. You can close the window
+when the jobs have started.
 
 - **Which decks.** Files without `*STEP`, files that another deck includes, and decks
   that were converted from another deck in the list are left out. DORX says which and why.
@@ -83,6 +86,7 @@ have started.
 |:--|:--|
 | `linux_dir` | Folder for your jobs, as the server sees it. Each submission gets its own subfolder, with a folder per deck if there are several. |
 | `windows_dir` | The same folder as Windows sees it, such as `X:\jdoe\calculix`. The email links to it. |
+| `decks_dir` | Where DORX looks for decks if you start it without one. The default is the DORX folder. This setting goes under `[defaults]`. |
 | `threads` | Number of threads per job to suggest. It suggests fewer if the server is busy. |
 | `solver` | Solver to suggest: `mumps`, `spooles` or `iterative`. |
 | `viewer` | `no` turns off the 3D view and its questions. You can also give the place of your own `ccxview.html`. DORX then asks nothing, so check its license yourself. |

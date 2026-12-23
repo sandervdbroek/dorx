@@ -201,7 +201,7 @@ S
 <ul><li>Do the displacements have a believable size and direction?</li><li>Do the supports hold what they should, and does the model bend the way you expect?</li><li>Are there warnings (<code>*WARNING</code>) in the <code>.ccx.log</code> file?</li><li>Does a finer mesh give nearly the same answer?</li></ul></div>
 
 <h1>Several decks at once</h1>
-<p>Drop a <b>folder</b> on <code>dorx.bat</code> and DORX runs all decks in it. This is handy for variants of a design.</p>
+<p>Drop a <b>folder</b> on <code>dorx.bat</code> and DORX runs all decks in it. This is handy for variants of a design. Or put your decks in the DORX folder and double-click <code>dorx.bat</code>. To use another folder for this, set <code>decks_dir</code> in <code>servers.ini</code>.</p>
 <figure class="shot"><img src="images/several-2-list.png" alt="The list of decks"><figcaption>DORX lists the decks, and says which files it leaves out and why.</figcaption></figure>
 <ul>
 <li>Press <kbd>Enter</kbd> to run all of them, or choose: <code>2</code> is only the second, <code>1,3-5</code> is the first and the third to the fifth.</li>
@@ -250,7 +250,7 @@ S
 <tr><td><code>exit</code></td><td>Logs out.</td></tr>
 </table>
 <h2>Updates</h2>
-<p>DORX looks for a new version every time it starts and installs it by itself. Your <code>servers.ini</code> stays as it is. If there is a new Docker image with CalculiX, DORX asks whether the server may download it. Jobs that are running are not affected. After that, DORX shows the older CalculiX images that are still in Docker and offers to remove them, which saves disk space. It never removes an image that a job uses, or an image of another program.</p>
+<p>DORX looks for a new version every time it starts and installs it by itself. Your <code>servers.ini</code> stays as it is. If there is a new Docker image with CalculiX, DORX asks whether the server may download it. It also asks this if someone else put the image on the server. Jobs that are running are not affected. After that, DORX shows the older CalculiX images that are still in Docker and offers to remove them, which saves disk space. It never removes an image that a job uses, or an image of another program.</p>
 
 <h1>When something goes wrong</h1>
 <h2>DORX cannot start the job</h2>
@@ -295,6 +295,7 @@ S
 <table>
 <tr><th>I want to</th><th>Do this</th></tr>
 <tr><td>Run a deck or a folder</td><td>Drop it on <code>dorx.bat</code>.</td></tr>
+<tr><td>Run the decks in the DORX folder</td><td>Double-click <code>dorx.bat</code>.</td></tr>
 <tr><td>Accept a suggestion</td><td>Press <kbd>Enter</kbd>.</td></tr>
 <tr><td>Choose some of the decks</td><td>Type for example <code>1,3-5</code>.</td></tr>
 <tr><td>Try another server</td><td>Type <kbd>S</kbd> when DORX asks for the threads.</td></tr>
@@ -311,6 +312,7 @@ S
 <tr><th>Setting</th><th>Meaning</th></tr>
 <tr><td><code>host</code>, <code>user</code>, <code>port</code></td><td>The server, your name on it, and the port if it is not 22.</td></tr>
 <tr><td><code>linux_dir</code>, <code>windows_dir</code></td><td>The folder for your jobs, as the server and as your PC see it.</td></tr>
+<tr><td><code>decks_dir</code></td><td>Where DORX looks for decks if you double-click it. Without this, that is the DORX folder. It goes under <code>[defaults]</code>.</td></tr>
 <tr><td><code>threads</code></td><td>The number of threads to suggest. DORX suggests fewer if the server is busy.</td></tr>
 <tr><td><code>solver</code></td><td>The solver to suggest: <code>mumps</code>, <code>spooles</code> or <code>iterative</code>.</td></tr>
 <tr><td><code>viewer</code></td><td><code>no</code> turns off the 3D view and the questions about it.</td></tr>

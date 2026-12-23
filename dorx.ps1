@@ -189,7 +189,9 @@ function Read-Settings([string]$Path) {
             continue
         }
         $key, $value = $line -split '\s*=\s*', 2
-        if ($name -eq 'email') { $known = $emailKeys } else { $known = $serverKeys }
+        if ($name -eq 'email') { $known = $emailKeys }
+        elseif ($name -eq 'defaults') { $known = $serverKeys + 'decks_dir' }
+        else { $known = $serverKeys }
         if ($null -eq $value -or -not $name -or $known -notcontains $key) {
             throw "${Path}, line ${number}: unknown setting '$line'"
         }
@@ -220,7 +222,9 @@ function Read-Settings([string]$Path) {
         $servers += $server
     }
     if (-not $servers) { throw "${Path}: there is no server in it" }
-    @{ email = $sections['email']; servers = $servers }
+    $decksDir = $sections['defaults']['decks_dir']
+    if (-not $decksDir) { $decksDir = $PSScriptRoot }
+    @{ email = $sections['email']; servers = $servers; decks_dir = $decksDir }
 }
 
 # ----------------------------------------------------------------- connection
@@ -365,11 +369,14 @@ echo "load=$(cut -d' ' -f1 /proc/loadavg)"
 awk '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2}
      END {printf "memory=%.0f GB free of %.0f GB\n", a/1048576, t/1048576}' /proc/meminfo
 [ ! -d "$dir" ] || echo "disk=$(df -Ph "$dir" | awk 'NR == 2 {print $4}') free"
-[ ! -f "$image_file" ] || echo "has_file=yes"
+[ ! -f "$image_file" ] || printf 'has_file=yes\nimage_date=%s\n' "$(date -r "$image_file" +%F)"
 [ ! -f "$image_file.version" ] || echo "image_version=$(cat "$image_file.version")"
 if error=$(docker info 2>&1 >/dev/null); then
   echo "docker=yes"
-  ! docker image inspect ccx-mumps >/dev/null 2>&1 || echo "has_image=yes"
+  if created=$(docker image inspect --format '{{.Created}}' ccx-mumps 2>/dev/null); then
+    echo "has_image=yes"
+    echo "image_date=${created%%T*}"
+  fi
   docker ps --filter label=ccx-submit --format 'job={{.Names}}  {{.Status}}'
   case $(docker info --format '{{.SecurityOptions}}' 2>/dev/null) in
     *name=rootless*)
@@ -524,8 +531,20 @@ function ConvertTo-Numbers([string]$Text, [int]$Count) {
     $numbers | Select-Object -Unique
 }
 
-function Select-Decks([string]$Path) {
+# Without a path, start with the decks in the default folder.
+function Select-Decks([string]$Path, [string]$Default) {
     Write-Title 'Decks'
+    $canSwitch = $false
+    if (-not $Path) {
+        if (-not (Test-Path -LiteralPath $Default -PathType Container)) {
+            Write-Note "  The folder in decks_dir does not exist: $Default"
+        } elseif (Get-ChildItem -LiteralPath $Default -File | Where-Object { $_.Extension -eq '.inp' }) {
+            $Path = $Default
+            $canSwitch = $true
+        } else {
+            Write-Host "  There are no decks in $Default"
+        }
+    }
     while ($true) {
         if (-not $Path) { $Path = Read-Answer 'Deck or folder (type the path, or drag it here)' '' }
         # What you drag can have quotes around it.
@@ -541,29 +560,37 @@ function Select-Decks([string]$Path) {
                 $given = $full
             }
         }
+        $decks = @()
         if ($folder) {
             $decks = Find-Decks $folder $given
-            if ($decks.Count) { break }
-            Write-Note "  There is no deck to run in $folder"
+            if (-not $decks.Count) { Write-Note "  There is no deck to run in $folder" }
         } elseif ($Path) {
             Write-Note "  Not an .inp file or a folder: $Path"
         }
         $Path = ''
-    }
+        if (-not $decks.Count) { continue }
+        Show-Decks $folder $decks
+        if ($decks.Count -eq 1 -and -not $canSwitch) { return , $decks }
 
-    Write-Host "  $folder"
-    $width = ($decks | ForEach-Object { $_.name.Length } | Measure-Object -Maximum).Maximum + 4
-    for ($i = 0; $i -lt $decks.Count; $i++) {
-        if ($decks[$i].abaqus) { $kind = 'Abaqus' } else { $kind = 'CalculiX' }
-        Write-Host ("  {0,3}  {1}  {2}" -f ($i + 1), "$($decks[$i].name).inp".PadRight($width), $kind)
-    }
-    $numbers = @(1)
-    if ($decks.Count -gt 1) {
+        $question = 'Decks to run, such as 2 or 1,3-5'
+        if ($canSwitch) { $question += ', or the path of another deck or folder' }
         do {
-            $numbers = @(ConvertTo-Numbers (Read-Answer 'Decks to run, such as 2 or 1,3-5' 'all') $decks.Count)
-        } until ($numbers.Count)
+            $answer = Read-Answer $question 'all'
+            $numbers = @(ConvertTo-Numbers $answer $decks.Count)
+            if ($numbers.Count) { return , @($numbers | ForEach-Object { $decks[$_ - 1] }) }
+        } until ($canSwitch -and $answer -match '[\\/:.]')
+        $Path = $answer
+        $canSwitch = $false
     }
-    , @($numbers | ForEach-Object { $decks[$_ - 1] })
+}
+
+function Show-Decks([string]$Folder, $Decks) {
+    Write-Host "  $Folder"
+    $width = ($Decks | ForEach-Object { $_.name.Length } | Measure-Object -Maximum).Maximum + 4
+    for ($i = 0; $i -lt $Decks.Count; $i++) {
+        if ($Decks[$i].abaqus) { $kind = 'Abaqus' } else { $kind = 'CalculiX' }
+        Write-Host ("  {0,3}  {1}  {2}" -f ($i + 1), "$($Decks[$i].name).inp".PadRight($width), $kind)
+    }
 }
 
 # Mark the decks to convert.
@@ -681,15 +708,8 @@ done
     }
 }
 
-# Make sure that the job can start and that it survives the end of this connection.
-# Returns $true if this window has to stay open until the job ends.
-function Initialize-Server($Session, $Status) {
-    if (-not $Status['disk']) {
-        if (-not (Read-YesNo "$($Status['linux_dir']) does not exist on the server. Create it?" $false)) {
-            throw 'Stopped. Check linux_dir in the settings.'
-        }
-        $null = Assert-Remote $Session "mkdir -p $(Quote $Status['linux_dir'])" 'Could not create the folder.'
-    }
+# Make sure that the image is on the server, and offer a newer one.
+function Initialize-Image($Session, $Status) {
     $file = $Status['image_file']
     $latest = Get-LatestRelease 'ccxdocker'
     if (-not $Status['has_image'] -and -not $Status['has_file']) {
@@ -699,14 +719,38 @@ function Initialize-Server($Session, $Status) {
         }
         Update-Image $Session $file $latest
         Remove-OldImages $Session
-    } elseif (Test-Newer $latest $Status['image_version']) {
-        if (Read-YesNo "The server has Docker image $($Status['image_version']). Download $latest (about 70 MB)?" $true) {
-            try {
-                Update-Image $Session $file $latest
-                Remove-OldImages $Session
-            } catch { Write-Note "  $($_.Exception.Message)`n  The jobs use the image that is there." }
-        }
+        return
     }
+
+    # The version of an image that DORX did not download is unknown. "kept v1.2" means that
+    # you wanted to keep such an image when v1.2 was the newest.
+    $version = "$($Status['image_version'])"
+    $own = $version -notmatch '^v'
+    $seen = $version -replace '^kept ', ''
+    if (-not $latest -or ($seen -and -not (Test-Newer $latest $seen))) { return }
+    if ($own) { $image = "a Docker image from $($Status['image_date']), which DORX did not download" }
+    else { $image = "Docker image $version" }
+    if (Read-YesNo "The server has $image. Download $latest (about 70 MB)?" $true) {
+        try {
+            Update-Image $Session $file $latest
+            Remove-OldImages $Session
+        } catch { Write-Note "  $($_.Exception.Message)`n  The jobs use the image that is there." }
+    } elseif ($own) {
+        $null = Invoke-Remote $Session "mkdir -p `"`$(dirname $(Quote $file))`" && echo $(Quote "kept $latest") > $(Quote "$file.version")"
+        Write-Host '  DORX asks again when there is a newer one.'
+    }
+}
+
+# Make sure that the job can start and that it survives the end of this connection.
+# Returns $true if this window has to stay open until the job ends.
+function Initialize-Server($Session, $Status) {
+    if (-not $Status['disk']) {
+        if (-not (Read-YesNo "$($Status['linux_dir']) does not exist on the server. Create it?" $false)) {
+            throw 'Stopped. Check linux_dir in the settings.'
+        }
+        $null = Assert-Remote $Session "mkdir -p $(Quote $Status['linux_dir'])" 'Could not create the folder.'
+    }
+    Initialize-Image $Session $Status
     if ($Status['stops_at_logout']) {
         Write-Note '  Docker on this server stops when you log out, and your job with it.'
         if (Read-YesNo 'Let your programs keep running after you log out (loginctl enable-linger)?' $true) {
@@ -1065,7 +1109,7 @@ try {
     if (-not (Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue)) {
         throw "ssh was not found. In Windows Settings, add the optional feature 'OpenSSH Client'."
     }
-    $decks = Select-Decks $Deck
+    $decks = Select-Decks $Deck $settings.decks_dir
     Set-Conversion $decks
     $threads = 0
     while ($threads -eq 0) {
