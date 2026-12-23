@@ -115,3 +115,9 @@ Pushing a tag also publishes `dorx.zip` as a release, which everyone's DORX then
 ```bash
 git tag v1.0 && git push origin v1.0
 ```
+
+## License
+
+DORX is under the [MIT license](LICENSE). ccxview, which DORX can download for the 3D view, has
+its own [license](https://github.com/BasemRajjoub/ccxview/blob/v0.2.11/LICENSE), and so does the
+software in the [ccxdocker image](https://github.com/sandervdbroek/ccxdocker#license).

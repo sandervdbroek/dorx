@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 rm -rf zip dorx.zip
 mkdir -p zip/dorx/ccxdocker/docker zip/dorx/example
-cp dorx.bat dorx.ps1 servers.ini.example README.md zip/dorx/
+cp dorx.bat dorx.ps1 servers.ini.example README.md LICENSE zip/dorx/
 # DORX compares this with the newest release. Only a tag has a version.
 version=test
 [ "${GITHUB_REF_TYPE:-}" != tag ] || version=$GITHUB_REF_NAME
