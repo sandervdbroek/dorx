@@ -41,4 +41,4 @@ td:first-child { width: 31%; } td code { white-space: normal; }
 .mail div { background: #edf2f5; padding: 2.5mm 4mm; font-size: 9.4pt; } .mail pre { background: #fff; margin: 0; font-size: 8pt; }
 .deck { display: grid; grid-template-columns: 62mm 1fr; font-size: 9.3pt; border: 1px solid #dbe3e8; border-radius: 6px; overflow: hidden; margin: 2mm 0 4mm; break-inside: avoid; }
 .deck pre { margin: 0; border-radius: 0; font-size: 7.9pt; padding: 1.6mm 3mm; border-bottom: 1px solid #dbe3e8; } .deck div { padding: 1.6mm 4mm; border-bottom: 1px solid #dbe3e8; }
-.nobreak { break-inside: avoid; } h1.keep { break-before: auto; margin-top: 10mm; }
+.nobreak { break-inside: avoid; }
