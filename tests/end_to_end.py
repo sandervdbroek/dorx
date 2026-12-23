@@ -378,8 +378,8 @@ try:
     ends = server(logs)
     print(ends)
     check("it shows how far the jobs are", code == 0
-          and re.search(r"^    1  long1_ccx  \d+ (s|min) .*step 1, increment \d+, time \S+ +long_\S+/long1", screen, re.M)
-          and re.search(r"^    3  long3_ccx  waiting +long_\S+/long3", screen, re.M))
+          and re.search(r"^    1  long1_ccx  \d+ (s|min) .*step 1, increment \d+, time \S+ +long_[\d-]+$", screen, re.M)
+          and re.search(r"^    3  long3_ccx  waiting +long_[\d-]+$", screen, re.M))
     check("it shows the folder in Windows and the log", f"Folder  {POOL}\\long_" in screen
           and "The last lines of its log:" in screen)
     check("it stops one job, and then the others", screen.count("Stopped. The results up to now") == 2

@@ -1123,7 +1123,8 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
     Write-Host "  Results  $shown"
     if ($viewer) { Write-Host '  3D view  *.html, next to each deck when it has ended' }
     Write-Host '  Logs     *.ccx.log, next to each deck'
-    Write-Host "  Stop     start DORX without a deck and type J, or on the server: $stop"
+    Write-Host '  Stop     double-click dorx.bat and type J,'
+    Write-Host "           or on the server: $stop"
     if ($address) { Write-Host "  Email    $address" }
 
     if ($stayOpen) {
@@ -1240,6 +1241,8 @@ function Watch-Jobs($Session, $Server, $Status, [bool]$CanSwitch) {
                 $shown = ''
                 if ($job.state -ne 'ended') { $number++; $shown = $number }
                 if ($job.below) { $place = $job.below } else { $place = $job.folder }
+                # With several decks, each has a folder with its own name in that of the submission.
+                $place = $place -replace "/$([regex]::Escape(($job.name -replace '_ccx$', '')))$", ''
                 Write-Host ('  {0,3}  {1}  {2}  {3}' -f $shown, $job.name.PadRight($names), $job.text.PadRight($texts), $place)
             }
         }
