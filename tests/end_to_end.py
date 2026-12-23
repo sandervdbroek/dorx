@@ -368,7 +368,7 @@ try:
     ])
     print(screen)
     check("three long jobs have started", "Started 3 jobs, at most 2 at the same time" in screen and code == 0)
-    logs = "cd /pool/jdoe/my*/long_*/; tail -qn 1 long1/*.log long2/*.log long3/*.log 2>/dev/null; true"
+    logs = "cd /pool/jdoe/my*/long_*/; grep -ho 'ccx-job: .* after .*' long?/*.ccx.log; true"
     server("""for i in {1..60}; do [ "$(cat /pool/jdoe/my*/long_*/*/*.sta | grep -c '^ *1 .*E-0')" -gt 9 ] && break; sleep 1; done; true""")
     screen, code = dorx([], [
         (START, "j"),
