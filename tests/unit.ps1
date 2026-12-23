@@ -113,17 +113,15 @@ Check 'Enter means no 3D view' ((Choose '' @('')) -eq '' -and -not (Test-Path $p
 Check 'N is remembered' ((Choose '' @()) -eq '' -and (Get-Content $notes) -contains 'use = n')
 Remove-Item $notes
 Check 'commercial work gets no 3D view and no download' ((Choose '' @('5', '3', '')) -eq '' -and -not (Test-Path $page))
-$good = $Ccxview.sha256
-$Ccxview.sha256 = '0' * 64
+$good = $Ccxview.zip_sha256
+$Ccxview.zip_sha256 = '0' * 64
 Check 'another file than expected is refused' ((Choose '' @('y')) -eq '' -and -not (Test-Path $page) -and
     "$script:lines" -like '*not the file that DORX expects*The jobs run without a 3D view*')
-$Ccxview.sha256 = $good
-Check 'ccxview is downloaded' ((Choose '' @('y')) -eq $page -and (Get-Item $page).Length -gt 3000000 -and
-    (Select-String -LiteralPath $page -Pattern 'ccxview' -SimpleMatch -Quiet))
-Check 'the answer, date and version are kept' ("$((Get-Content $notes) -match '^\w+ =')" -eq
-    "use = 3 date = $today version = $($Ccxview.version)")
+$Ccxview.zip_sha256 = $good
+Check 'ccxview is downloaded' ((Choose '' @('y')) -eq $page -and (Get-FileHash $page).Hash -eq $Ccxview.page_sha256)
+Check 'the answer and the date are kept' ("$((Get-Content $notes) -match '^\w+ =')" -eq "use = 3 date = $today")
 Check 'it is not downloaded again' ((Choose '' @('y')) -eq $page -and "$script:lines" -notlike '*Downloading*')
-$Ccxview.version = 'v99.0'
+$Ccxview.page_sha256 = 'of the next version'
 $Ccxview.url = 'http://127.0.0.1:1/ccxview-web.zip'
 Check 'without a connection, the old version is used' ((Choose '' @('y')) -eq $page -and
     "$script:lines" -like '*This did not work*uses the ccxview that is there*' -and (Test-Path $page))

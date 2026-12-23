@@ -15,7 +15,8 @@ $GitHub = 'https://github.com/sandervdbroek'
 $Ccxview = @{
     version = 'v0.2.11'
     url = 'https://github.com/BasemRajjoub/ccxview/releases/download/v0.2.11/ccxview-web.zip'
-    sha256 = 'acbb4ec94b3992c9a553d87415f41b5db037c3b102125f8e82faeceaaf4ca8f4'
+    zip_sha256 = 'acbb4ec94b3992c9a553d87415f41b5db037c3b102125f8e82faeceaaf4ca8f4'
+    page_sha256 = 'eb0608eae524cf58f30c2e5c077f12162a405148b8e723dea49d0147884b081a'
 }
 if (-not $Config) { $Config = Join-Path $PSScriptRoot 'servers.ini' }
 $Utf8 = New-Object Text.UTF8Encoding $false
@@ -745,7 +746,7 @@ function Get-Viewer([string]$Target) {
     $folder = Join-Path ([IO.Path]::GetTempPath()) "dorx-$([Guid]::NewGuid())"
     try {
         $null = New-Item -ItemType Directory $folder
-        Get-Zip $Ccxview.url $folder $Ccxview.sha256
+        Get-Zip $Ccxview.url $folder $Ccxview.zip_sha256
         Copy-Item -LiteralPath (Join-Path $folder 'ccxview-web/ccxview.html') "$Target.new" -Force
         Move-Item -LiteralPath "$Target.new" $Target -Force
         $true
@@ -767,26 +768,11 @@ function Select-Viewer([string]$Setting) {
     $folder = Split-Path -Parent (Resolve-Path -LiteralPath $Config).ProviderPath
     $page = Join-Path $folder 'ccxview.html'
     $file = Join-Path $folder 'ccxview.txt'
-    $kept = @{ use = ''; date = ''; version = '' }
-    if (Test-Path -LiteralPath $file) {
-        foreach ($line in [IO.File]::ReadAllLines($file)) {
-            if ($line -match '^(use|date|version) = (\S+)$') { $kept[$Matches[1]] = $Matches[2] }
-        }
+    $use = ''
+    if ((Test-Path -LiteralPath $file) -and [IO.File]::ReadAllText($file) -match '(?m)^use = ([1-4n])\s*$') {
+        $use = $Matches[1]
     }
-    $save = {
-        $text = @"
-; Your answer about ccxview, the 3D view. Delete this file to answer again.
-; 1 = personal, 2 = small company, 3 = non-commercial work of an institution,
-; 4 = license or permission, n = no 3D view
-use = $($kept.use)
-date = $($kept.date)
-version = $($kept.version)
-"@
-        try { [IO.File]::WriteAllText($file, $text, $Utf8) }
-        catch { Write-Note "  Your answer could not be saved: $($_.Exception.Message)" }
-    }
-
-    if ($kept.use -notmatch '^[1-4n]$') {
+    if (-not $use) {
         Write-Title '3D view'
         Write-Host '  Your browser can show the results in 3D with ccxview, by Basem Rajjoub. You can use it for:'
         Write-Host '    1  Personal, non-commercial study, research or hobby'
@@ -798,30 +784,32 @@ version = $($kept.version)
         do {
             $answer = Read-Answer 'Which one applies to you (1-4), or N for no 3D view?' 'N'
         } while ($answer -notmatch '^([1-4]|n|no)$')
-        $kept.use = $answer.Substring(0, 1).ToLower()
-        $kept.date = Get-Date -Format 'yyyy-MM-dd'
-        $kept.version = ''
-        & $save
-        if ($kept.use -eq 'n') { Write-Host "  To change this later, delete $file" }
+        $use = $answer.Substring(0, 1).ToLower()
+        $text = @"
+; Your answer about ccxview, the 3D view. Delete this file to answer again.
+; 1 = personal, 2 = small company, 3 = non-commercial work of an institution,
+; 4 = license or permission, n = no 3D view
+use = $use
+date = $(Get-Date -Format 'yyyy-MM-dd')
+"@
+        try { [IO.File]::WriteAllText($file, $text, $Utf8) }
+        catch { Write-Note "  Your answer could not be saved: $($_.Exception.Message)" }
+        if ($use -eq 'n') { Write-Host "  To change this later, delete $file" }
     }
-    if ($kept.use -eq 'n') { return '' }
+    if ($use -eq 'n') { return '' }
     # The same person can also work on commercial projects.
-    if ($kept.use -eq '3' -and -not (Read-YesNo 'Make a 3D view? Only for non-commercial work.' $false)) { return '' }
+    if ($use -eq '3' -and -not (Read-YesNo 'Make a 3D view? Only for non-commercial work.' $false)) { return '' }
 
     $there = Test-Path -LiteralPath $page
-    if (-not $there -or $kept.version -ne $Ccxview.version) {
-        if (Get-Viewer $page) {
-            $kept.version = $Ccxview.version
-            & $save
-        } elseif ($there) {
-            Write-Host '  DORX uses the ccxview that is there.'
-        } else {
-            Write-Host "  The jobs run without a 3D view. You can also download it yourself, from`n  $($Ccxview.url)"
-            Write-Host "  Put its ccxview.html in $folder and set viewer = ccxview.html in servers.ini."
-            return ''
-        }
+    if ($there -and (Get-Sha256 $page) -eq $Ccxview.page_sha256) { return $page }
+    if (Get-Viewer $page) { return $page }
+    if ($there) {
+        Write-Host '  DORX uses the ccxview that is there.'
+        return $page
     }
-    $page
+    Write-Host "  The jobs run without a 3D view. You can also download it yourself, from`n  $($Ccxview.url)"
+    Write-Host "  and put its ccxview.html in $folder"
+    ''
 }
 
 # Put ccxview.html on the server, for a page with the results of each job. Returns its place,
