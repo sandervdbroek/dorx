@@ -2,7 +2,7 @@
 ; A line that starts with ; or # is a comment.
 
 [email]
-; Address to suggest for the email at the end. You can change it each time.
+; Address to suggest for the emails. You can change it each time.
 to = me@example.com
 
 ; Your mail server. This example is for one without a login or encryption.

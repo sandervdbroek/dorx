@@ -1035,13 +1035,23 @@ exit 0
     foreach ($line in $result.Lines) { Write-Host "  $line" }
 }
 
-function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, $Email) {
-    if ($Decks.Count -eq 1) { $question = 'Email address for a message when the job ends, or N for none' }
-    else { $question = 'Email address for a message when all jobs have ended, or N for none' }
+# Returns the address, or '' for no email, and if there is one email for all jobs.
+function Read-Email([string]$Default, [int]$Count) {
+    if ($Count -eq 1) { $question = 'Email address for a message when the job ends, or N for none' }
+    else { $question = 'Email address for messages about the jobs, or N for none' }
     do {
-        $address = Read-Answer $question "$($Email['to'])"
+        $address = Read-Answer $question $Default
     } while ($address -and $address -ne 'n' -and $address -notmatch '^\S+@\S+$')
-    if ($address -eq 'n') { $address = '' }
+    if (-not $address -or $address -eq 'n') { return '', $false }
+    if ($Count -eq 1) { return $address, $false }
+    do {
+        $answer = Read-Answer 'An email when each job ends (E), or one when all have ended (A)?' 'E'
+    } while ($answer -notmatch '^[ea]$')
+    $address, ($answer -eq 'a')
+}
+
+function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, $Email) {
+    $address, $oneEmail = Read-Email "$($Email['to'])" $Decks.Count
 
     $stayOpen = Initialize-Server $Session $Status
     $tools = Send-Tools $Session $Email $address
@@ -1090,11 +1100,17 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         if ($viewer) { $command += " --viewer $(Quote $viewer)" }
         if ($Server['paraview'] -eq 'yes') { $command += ' --paraview' }
         if ($Server['memory']) { $command += " --memory $(Quote $Server['memory'])" }
-        if ($windows) { $command += " --windows-folder $(Quote $windows)" }
+        if ($windows) {
+            # If the conversion left one of several decks, that one still has its own folder.
+            if ($Decks.Count -eq 1 -and $Decks[0].folder) { $linked = "$windows\$($Decks[0].folder)" }
+            else { $linked = $windows }
+            $command += " --windows-folder $(Quote $linked)"
+        }
         if (-not $address) {
             $command += ' --no-email'
         } else {
             $command += " --to $(Quote $address)"
+            if ($oneEmail) { $command += ' --one-email' }
             if ($Email['smtp_host']) { $command += " --config $(Quote "$tools/smtp.env")" }
         }
         $paths = @($Decks | ForEach-Object { "$($_.prefix)$($_.job)" })
@@ -1125,7 +1141,12 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
     Write-Host '  Logs     *.ccx.log, next to each deck'
     Write-Host '  Stop     double-click dorx.bat and type J,'
     Write-Host "           or on the server: $stop"
-    if ($address) { Write-Host "  Email    $address" }
+    if ($address) {
+        if ($Decks.Count -eq 1) { $when = 'when it has ended' }
+        elseif ($oneEmail) { $when = 'when all have ended' }
+        else { $when = 'when each job ends' }
+        Write-Host "  Email    to $address, $when"
+    }
 
     if ($stayOpen) {
         Write-Note '  Keep this window open until everything has ended. Closing it stops the jobs.'

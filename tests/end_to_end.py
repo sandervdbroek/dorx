@@ -121,11 +121,11 @@ def dorx(arguments, steps, limit=240, program=DORX / "dorx.bat"):
     return text(), process.exitstatus
 
 
-def wait_for_mail(subject, limit=120):
+def wait_for_mail(subject, limit=120, count=1):
     end = time.time() + limit
     while time.time() < end:
         mail = server("cat /tmp/mail.txt 2>/dev/null || true")
-        if re.search(f"^Subject: .*{subject}", mail, re.M):
+        if len(re.findall(f"^Subject: .*{subject}", mail, re.M)) >= count:
             return mail
         time.sleep(2)
     print(f"no mail about {subject}:\n{mail}")
@@ -233,6 +233,7 @@ try:
         ("or N for no 3D view? [N]", "3"),
         ("Only for non-commercial work. [y/N]", "y"),
         ("or N for none", ""),
+        ("or one when all have ended (A)? [E]", ""),
         ("Download it (about 70 MB)? [Y/n]", ""),
         ("approximate what CalculiX does not have (A)? [N]", "y"),
     ])
@@ -241,9 +242,12 @@ try:
     check("Windows can see the results folder", "This PC cannot see" not in screen)
     check("the viewer goes to the server", "ccxview.html  100%" in screen and (DORX / "ccxview.html").exists())
     check("files that are no decks are left out", screen.count("Left out:") == 4)
-    mail = wait_for_mail("4 of 4 jobs finished")
-    check("the email links to the folder in Windows",
-          b'href="file://wsl.localhost/' in quopri.decodestring(mail.encode()))
+    mail = wait_for_mail(" finished, ", count=4)
+    links = re.findall(rb'href="(file://wsl.localhost/[^"]*)"', quopri.decodestring(mail.encode()))
+    folders = {link for link in links if not link.endswith(b".html")}
+    check("each job has an email with a link to its own folder in Windows", len(folders) == 4
+          and len({link.rpartition(b"/")[0] for link in folders}) == 1 and "jobs finished" not in mail
+          and "to me@example.com, when each job ends" in screen)
     results = list(pathlib.Path(POOL).glob("My_study_*/*/*.frd"))
     check("each deck has results in its own folder", len({file.parent for file in results}) == 4)
 
@@ -358,7 +362,8 @@ try:
         ("?Do it anyway? [y/N]", "y"),
         ("Solver (mumps, spooles or iterative) [mumps]", ""),
         ("?Only for non-commercial work. [y/N]", "n"),
-        ("or N for none", "n"),
+        ("or N for none", ""),
+        ("or one when all have ended (A)? [E]", "a"),
         ("?approximate what CalculiX does not have (A)? [N]", "y"),
     ])
     print(screen)
@@ -385,6 +390,8 @@ try:
     check("it stops one job, and then the others", screen.count("Stopped. The results up to now") == 2
           and re.search(r"^       long1_ccx  STOPPED after", screen, re.M) and "No CalculiX jobs are running." in screen
           and len(re.findall("STOPPED after", ends)) >= 2 and "finished" not in ends)
+    mail = wait_for_mail("0 of 3 jobs finished")
+    check("there is one email about these jobs", not re.search("^Subject: .*long[123]_ccx", mail, re.M))
     check("nothing runs any more, and the image is removed", not server("docker ps --quiet").strip() and image_is_removed())
 
     result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",

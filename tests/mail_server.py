@@ -1,5 +1,8 @@
 """A mail server without encryption or login that keeps the messages in /tmp/mail.txt."""
 import socketserver
+import threading
+
+LOCK = threading.Lock()
 
 
 class Handler(socketserver.StreamRequestHandler):
@@ -15,9 +18,10 @@ class Handler(socketserver.StreamRequestHandler):
             command = self.read().upper()
             if command == "DATA":
                 self.say("354 go ahead")
-                with open("/tmp/mail.txt", "a") as mail:
-                    for line in iter(self.read, "."):
-                        mail.write(line + "\n")
+                # In one go: jobs that end together send their emails at the same time.
+                text = "".join(line + "\n" for line in iter(self.read, "."))
+                with LOCK, open("/tmp/mail.txt", "a") as mail:
+                    mail.write(text)
                 self.say("250 ok")
             elif command == "QUIT" or not command:
                 self.say("221 bye")

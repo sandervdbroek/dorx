@@ -146,6 +146,18 @@ foreach ($use in 1, 2, 4) {
 Check 'nothing is left behind' (-not (Get-ChildItem $folder -Filter *.new) -and
     -not (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'dorx-*'))
 
+# The questions about the email.
+function Ask-Email([string]$Default, [int]$Count, [string[]]$Answers) {
+    $script:answers = @($Answers)
+    $address, $oneEmail = Read-Email $Default $Count
+    if ($script:answers.Count) { 'too few questions' } else { "$address|$oneEmail" }
+}
+Check 'one deck has one question' ((Ask-Email 'a@b.nl' 1 @('')) -ceq 'a@b.nl|False')
+Check 'an email for each of several jobs is the default' ((Ask-Email 'a@b.nl' 3 @('', '')) -ceq 'a@b.nl|False' -and
+    $script:question -like '*(E)*(A)*`[E`]*')
+Check 'one email for all jobs' ((Ask-Email 'a@b.nl' 3 @('wrong', 'c@d.nl', 'x', 'a')) -ceq 'c@d.nl|True')
+Check 'no email asks nothing more' ((Ask-Email 'a@b.nl' 3 @('n')) -ceq '|False' -and (Ask-Email '' 3 @('')) -ceq '|False')
+
 # Which decks DORX starts with.
 foreach ($name in 'decks/a.inp', 'decks/b.inp', 'other/one.inp', 'none/readme.txt') {
     $file = Join-Path $folder $name

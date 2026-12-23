@@ -6,7 +6,7 @@ by step.
 Drop a folder with decks on `dorx.bat`. DORX asks which decks to run, on which server,
 with how many threads, and one after another or at the same time. It shows how busy the
 server is, converts Abaqus decks, uploads everything and starts the jobs. You get an
-email with a link to the results when all have ended.
+email with a link to the results when each job ends.
 
 New to CalculiX, Docker or DORX? Read the [user manual](manual/DORX%20manual.pdf). It has
 screenshots of every step and a list of the Abaqus features that work.
@@ -80,6 +80,8 @@ the window when the jobs have started.
   which you cannot stop.
 - **Password.** You enter it once per submission, because everything uses one connection.
   With an SSH key you do not enter it at all.
+- **Email.** With several decks, DORX asks if you want an email when each job ends, which is the
+  default, or one email when all have ended.
 - **Link in the email.** Some mail programs, such as Outlook on the web, do not open
   links to folders. Copy the path into File Explorer instead.
 - **Rootless Docker** stops when you log out. DORX offers to change that. If the server

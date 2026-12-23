@@ -210,7 +210,8 @@ S
 <div class="step"><h2>One after another, or at the same time?</h2>
 <p>With <code>1</code> the jobs run one after another. With <code>2</code> or more, that many run together, <b>each with its own threads and its own memory</b>. DORX counts the CPUs for you, but cannot know how much memory your models need. If you are not sure, run one first and look at <i>Peak memory</i> in the email.</p>
 <figure class="shot"><img src="images/several-3-parallel.png" alt="The question how many jobs run at the same time"></figure></div>
-<div class="step"><p>All decks of a submission share one folder with the date and time, and each deck has its own subfolder in it. You get <b>one email</b> when all have ended:</p>
+<div class="step"><p>All decks of a submission share one folder with the date and time, and each deck has its own subfolder in it.</p>
+<p>You get <b>an email when each job ends</b>. With many decks you may prefer one email when all have ended. DORX asks: press <kbd>Enter</kbd> for an email per job, or type <kbd>A</kbd> for one email, which looks like this:</p>
 <div class="mail"><div><b>Subject:</b> {{MAILS_SUBJECT}}</div><pre>{{MAILS}}</pre></div></div>
 
 <h1>Abaqus decks</h1>
@@ -278,7 +279,7 @@ S
 <tr><td>did not start</td><td>The job was stopped before its turn, or the server was restarted.</td></tr>
 </table>
 <div class="nobreak"><h2>There is no email at all</h2>
-<p>Look in your spam folder. If the job has ended, the last lines of the <code>.ccx.log</code> file say why the email could not be sent.</p>
+<p>Look in your spam folder. If you chose one email for all jobs, it comes when the last one has ended. If the job has ended, the last lines of the <code>.ccx.log</code> file say why the email could not be sent.</p>
 
 <h2>Try another solver</h2>
 <p>If a job fails or gives strange results and the model looks right, submit it again and choose another solver. If the results are the same, the problem is in the model.</p>
