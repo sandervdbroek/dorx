@@ -37,8 +37,7 @@ def mail(subject):
     title = message.split("\n")[0].removeprefix("Subject: ")
     text = re.search(r"Content-Type: text/plain.*?\n\n(.*?)\n--=", message, re.S).group(1)
     text = re.split("\n(?:Output files:|Last lines of)", text)[0].rstrip()
-    link = re.search(r"^Folder: +(.*)$", text, re.M).group(1)
-    return html.escape(title), html.escape(text).replace(html.escape(link), f"<a>{html.escape(link)}</a>", 1)
+    return html.escape(title), re.sub(r"X:\\\S+", r"<a>\g<0></a>", html.escape(text))
 
 
 def render(source, target):

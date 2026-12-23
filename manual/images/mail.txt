@@ -1,30 +1,32 @@
 Subject: [ccx] cantilever finished, 0:00:00
 From: me@example.com
 To: me@example.com
-Date: Wed, 23 Dec 2026 12:43:10 +0000
-Message-ID: <179802979002.6866.1340767117288314521@example.com>
+Date: Wed, 23 Dec 2026 13:14:04 +0000
+Message-ID: <179803164418.7193.13058319930290531466@example.com>
 MIME-Version: 1.0
 Content-Type: multipart/alternative;
- boundary="===============4487896304397606765=="
+ boundary="===============0268755069978341096=="
 
---===============4487896304397606765==
+--===============0268755069978341096==
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: 7bit
 
 Job:          cantilever
 Result:       finished
-Folder:       X:\jdoe\calculix\cantilever_20261223-124259
-On server:    /pool/jdoe/calculix/cantilever_20261223-124259
+3D view:      X:\jdoe\calculix\cantilever_20261223-131353\cantilever.html
+Folder:       X:\jdoe\calculix\cantilever_20261223-131353
+On server:    /pool/jdoe/calculix/cantilever_20261223-131353
 Machine:      bigserver
-Started:      2026-12-23 12:43:09 +0000
+Started:      2026-12-23 13:14:03 +0000
 Elapsed:      0:00:00
 Threads:      2
-Peak memory:  20.2 MB
+Peak memory:  21.5 MB
 Warnings:     0
 
 Output files:
+  cantilever.html  (3.3 MB)
   cantilever.frd  (17.0 KB)
-  cantilever.ccx.log  (2.3 KB)
+  cantilever.ccx.log  (2.4 KB)
   cantilever.12d  (2.3 KB)
   cantilever.cvg  (274 B)
   cantilever.dat  (209 B)
@@ -59,29 +61,33 @@ Last lines of cantilever.ccx.log:
  Using up to 2 cpu(s) for the stress calculation.
  Job finished
 ________________________________________
-Total CalculiX Time: 0.193124
+Total CalculiX Time: 0.052328
 ________________________________________
 
---===============4487896304397606765==
+--===============0268755069978341096==
 Content-Type: text/html; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 MIME-Version: 1.0
 
 <pre>Job:          cantilever
 Result:       finished
-Folder:       <a href=3D"file:///X:/jdoe/calculix/cantilever_20261223-124259"=
->X:\jdoe\calculix\cantilever_20261223-124259</a>
-On server:    /pool/jdoe/calculix/cantilever_20261223-124259
+3D view:      <a href=3D"file:///X:/jdoe/calculix/cantilever_20261223-131353/=
+cantilever.html">X:\jdoe\calculix\cantilever_20261223-131353\cantilever.html<=
+/a>
+Folder:       <a href=3D"file:///X:/jdoe/calculix/cantilever_20261223-131353"=
+>X:\jdoe\calculix\cantilever_20261223-131353</a>
+On server:    /pool/jdoe/calculix/cantilever_20261223-131353
 Machine:      bigserver
-Started:      2026-12-23 12:43:09 +0000
+Started:      2026-12-23 13:14:03 +0000
 Elapsed:      0:00:00
 Threads:      2
-Peak memory:  20.2 MB
+Peak memory:  21.5 MB
 Warnings:     0
 
 Output files:
+  cantilever.html  (3.3 MB)
   cantilever.frd  (17.0 KB)
-  cantilever.ccx.log  (2.3 KB)
+  cantilever.ccx.log  (2.4 KB)
   cantilever.12d  (2.3 KB)
   cantilever.cvg  (274 B)
   cantilever.dat  (209 B)
@@ -116,49 +122,62 @@ Last lines of cantilever.ccx.log:
  Using up to 2 cpu(s) for the stress calculation.
  Job finished
 ________________________________________
-Total CalculiX Time: 0.193124
+Total CalculiX Time: 0.052328
 ________________________________________
 </pre>
 
---===============4487896304397606765==--
-Subject: [ccx] My_study_20261223-124436: 3 of 3 jobs finished
+--===============0268755069978341096==--
+Subject: [ccx] My_study_20261223-131535: 3 of 3 jobs finished
 From: me@example.com
 To: me@example.com
-Date: Wed, 23 Dec 2026 12:44:53 +0000
-Message-ID: <179802989371.8481.2817757733397953425@example.com>
+Date: Wed, 23 Dec 2026 13:15:52 +0000
+Message-ID: <179803175215.8938.8929870697542249633@example.com>
 MIME-Version: 1.0
 Content-Type: multipart/alternative;
- boundary="===============0003220329142169261=="
+ boundary="===============0703852266358380960=="
 
---===============0003220329142169261==
+--===============0703852266358380960==
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: 7bit
 
 Result:       3 of 3 jobs finished
-Folder:       X:\jdoe\calculix\My_study_20261223-124436
-On server:    /pool/jdoe/calculix/My_study_20261223-124436
+Folder:       X:\jdoe\calculix\My_study_20261223-131535
+On server:    /pool/jdoe/calculix/My_study_20261223-131535
 Machine:      bigserver
 
 Job              Result    Elapsed  Peak memory  Warnings
-beam/beam_ccx    finished  0:00:00  20.2 MB      0
-plate_2/plate_2  finished  0:00:00  20.2 MB      0
-plate/plate      finished  0:00:01  20.3 MB      0
+beam/beam_ccx    finished  0:00:00  21.7 MB      0
+plate_2/plate_2  finished  0:00:00  21.6 MB      0
+plate/plate      finished  0:00:00  21.5 MB      0
 
---===============0003220329142169261==
+3D view:
+  X:\jdoe\calculix\My_study_20261223-131535\beam\beam_ccx.html
+  X:\jdoe\calculix\My_study_20261223-131535\plate_2\plate_2.html
+  X:\jdoe\calculix\My_study_20261223-131535\plate\plate.html
+
+--===============0703852266358380960==
 Content-Type: text/html; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 MIME-Version: 1.0
 
 <pre>Result:       3 of 3 jobs finished
-Folder:       <a href=3D"file:///X:/jdoe/calculix/My_study_20261223-124436">X=
-:\jdoe\calculix\My_study_20261223-124436</a>
-On server:    /pool/jdoe/calculix/My_study_20261223-124436
+Folder:       <a href=3D"file:///X:/jdoe/calculix/My_study_20261223-131535">X=
+:\jdoe\calculix\My_study_20261223-131535</a>
+On server:    /pool/jdoe/calculix/My_study_20261223-131535
 Machine:      bigserver
 
 Job              Result    Elapsed  Peak memory  Warnings
-beam/beam_ccx    finished  0:00:00  20.2 MB      0
-plate_2/plate_2  finished  0:00:00  20.2 MB      0
-plate/plate      finished  0:00:01  20.3 MB      0
+beam/beam_ccx    finished  0:00:00  21.7 MB      0
+plate_2/plate_2  finished  0:00:00  21.6 MB      0
+plate/plate      finished  0:00:00  21.5 MB      0
+
+3D view:
+  <a href=3D"file:///X:/jdoe/calculix/My_study_20261223-131535/beam/beam_ccx.=
+html">X:\jdoe\calculix\My_study_20261223-131535\beam\beam_ccx.html</a>
+  <a href=3D"file:///X:/jdoe/calculix/My_study_20261223-131535/plate_2/plate_=
+2.html">X:\jdoe\calculix\My_study_20261223-131535\plate_2\plate_2.html</a>
+  <a href=3D"file:///X:/jdoe/calculix/My_study_20261223-131535/plate/plate.ht=
+ml">X:\jdoe\calculix\My_study_20261223-131535\plate\plate.html</a>
 </pre>
 
---===============0003220329142169261==--
+--===============0703852266358380960==--
