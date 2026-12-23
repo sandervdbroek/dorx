@@ -316,7 +316,8 @@ try:
     print(screen)
     check("it approximates a Riks step", "[APPROX] *STATIC, RIKS" in screen and code == 0)
     check("the server already has the viewer", "ccxview.html  100%" not in screen and "Downloading ccxview" not in screen)
-    mail = quopri.decodestring(wait_for_mail("one_ccx finished").encode()).decode()
+    # The random line between the parts of the email can look like an encoded character.
+    mail = quopri.decodestring(wait_for_mail("one_ccx finished").encode()).decode(errors="replace")
     folder = max(pathlib.Path(POOL).glob("one_*"), key=lambda path: path.name)
     page = (folder / "one_ccx.html").read_text(encoding="utf-8") if (folder / "one_ccx.html").exists() else ""
     check("there is a page with the results", '"name": "/one_ccx.frd"' in page and "Basem Rajjoub" in page
