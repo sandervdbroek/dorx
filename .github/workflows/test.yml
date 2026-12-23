@@ -1,0 +1,64 @@
+# Tests DORX on Windows. A tag such as v1.0 also publishes dorx.zip as a release.
+name: Test
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  zip:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Make the zip
+        run: |
+          mkdir -p zip/dorx/ccxdocker/docker
+          cp dorx.bat dorx.ps1 servers.ini.example README.md zip/dorx/
+          cp ccxdocker/ccx-submit ccxdocker/LICENSE zip/dorx/ccxdocker/
+          cp ccxdocker/docker/ccx-job zip/dorx/ccxdocker/docker/
+          cd zip && zip -r ../dorx.zip dorx
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zip
+          path: dorx.zip
+
+  windows:
+    needs: zip
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: zip
+      - name: Install Ubuntu in WSL
+        run: |
+          wsl --install Ubuntu-24.04 --no-launch
+          wsl -d Ubuntu-24.04 -u root -- uname -a
+      - name: Use DORX as a person would
+        run: |
+          pip install --quiet pywinpty pyte
+          Expand-Archive dorx.zip .
+          python tests/end_to_end.py dorx
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # to create the release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: zip
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dorx.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes "Unpack \`dorx.zip\` and follow the README."
