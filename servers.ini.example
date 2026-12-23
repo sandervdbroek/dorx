@@ -42,6 +42,8 @@ threads = 4
 ; Also possible:
 ; Solver to suggest: mumps (normally the best), spooles or iterative.
 ; solver = spooles
+; Convert the results for ParaView, unless you say no:
+; paraview = yes
 ; port = 2222
 ; Memory limit per job (does not work on every server):
 ; memory = 60g

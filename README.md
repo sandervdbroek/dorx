@@ -49,9 +49,12 @@ have started.
 - **At the same time.** Every job needs its own memory. DORX compares the threads with
   the free CPUs, but it cannot know how much memory your models need.
 - **Solver.** MUMPS is normally the best. If you have problems with it, choose `spooles`, the
-  classic CalculiX solver, or `iterative`, which needs less memory but can crash on contact
+  classic CalculiX solver, or `iterative`, which needs much less memory but can crash on contact
   with friction. DORX writes your choice in the copies of the decks on the server, also when a
   deck names another solver.
+- **ParaView.** If you want, DORX also converts the results for
+  [ParaView](https://www.paraview.org). Open the `.pvd` file, and keep the folder
+  `*_paraview` next to it.
 - **Stopping.** The `kill` command that DORX shows stops the running jobs and cancels the
   rest. `docker stop <name>` stops one job, after which the next one starts.
 - **Password.** You enter it once per submission, because everything uses one connection.
@@ -69,6 +72,7 @@ have started.
 | `windows_dir` | The same folder as Windows sees it, such as `X:\jdoe\calculix`. The email links to it. |
 | `threads` | Number of threads per job to suggest. It suggests fewer if the server is busy. |
 | `solver` | Solver to suggest: `mumps`, `spooles` or `iterative`. |
+| `paraview` | `yes` suggests converting the results for ParaView. The default is `no`. |
 | `image_file` | Where the Docker image is kept on the server. |
 | `unload_image` | `yes` removes the image from Docker when your last job has ended. It is loaded again when needed. |
 

@@ -7,6 +7,7 @@ The server is an Ubuntu in WSL (see server.sh). It downloads the real image and 
 import http.server
 import os
 import pathlib
+import quopri
 import re
 import secrets
 import shutil
@@ -211,6 +212,7 @@ try:
         ("How many at the same time", "2"),
         ("?Do it anyway? [y/N]", "y"),
         ("Solver (mumps, spooles or iterative) [mumps]", ""),
+        ("Also convert the results for ParaView? [y/N]", ""),
         ("or N for none", ""),
         ("Download it (about 70 MB)? [Y/n]", ""),
         ("gave warnings, see above. Run anyway? [y/N]", "y"),
@@ -220,7 +222,8 @@ try:
     check("Windows can see the results folder", "This PC cannot see" not in screen)
     check("files that are no decks are left out", screen.count("Left out:") == 4)
     mail = wait_for_mail("4 of 4 jobs finished")
-    check("the email links to the folder in Windows", 'href="file://wsl.localhost/' in mail)
+    check("the email links to the folder in Windows",
+          b'href="file://wsl.localhost/' in quopri.decodestring(mail.encode()))
     results = list(pathlib.Path(POOL).glob("My_study_*/*/*.frd"))
     check("each deck has results in its own folder", len({file.parent for file in results}) == 4)
 
@@ -245,6 +248,7 @@ try:
         ("Threads (1-", ""),
         ("Solver (mumps, spooles or iterative) [mumps]", "nothing"),
         ("Solver (mumps, spooles or iterative) [mumps]", "iter"),
+        ("Also convert the results for ParaView? [y/N]", "y"),
         ("or N for none", "you@example.com"),
         (f"The server has Docker image v0.9. Download {version}", ""),
         ("gave warnings, see above. Run anyway? [y/N]", "y"),
@@ -257,6 +261,10 @@ try:
     mail = wait_for_mail("one_ccx finished")
     check("it used the chosen solver",
           "iterative" in server("cat /pool/jdoe/my*/one_*/*.ccx.log").lower())
+    # ccxdocker v1.1 and older cannot do this.
+    check("the results are converted for ParaView, or DORX says that the image is too old",
+          list(pathlib.Path(POOL).glob("one_*/one_ccx.pvd"))
+          or "too old to convert results for ParaView" in screen)
     check("the email goes to the address that was typed", "\nTo: you@example.com" in mail)
     time.sleep(10)
     check("the image is removed after the last job",

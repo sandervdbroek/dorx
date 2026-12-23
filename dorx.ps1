@@ -14,19 +14,18 @@ if (-not $Config) { $Config = Join-Path $PSScriptRoot 'servers.ini' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 
 $Splash = @'
-              .---.---.---.
-              |\ /|\ /|\ /|
-              | X | X | X |
-          .---+---+---+---+---.             ____   ___  ____  __  __
-          |\ /|\ /|\ /|\ /|\ /|            |  _ \ / _ \|  _ \ \ \/ /
-          | X | X | X | X | X |    __  __  | | | | | | | |_) | \  /
-    ______|___|___|___|___|___|__  \ \/ /  | |_| | |_| |  _ <  /  \
-  .'    __    __                 '-.\  /   |____/ \___/|_| \_\/_/\_\
- /     /o \__/o \                   / /
-|      \__/  \__/                  / /     DOcker Runner for calculiX
- \        ___                    .' /      100% nurd approved
-  '.     '---'                .-'--'
-~~~~'-.___________________.-'~~~~~~~~~
+       _\\\\|||////_
+      /             \
+     |  ___     ___  |       ____   ___  ____  __  __
+    _|_|   |_#_|   |_|_     |  _ \ / _ \|  _ \ \ \/ /
+   (_  | o | # | o |  _)    | | | | | | | |_) | \  /
+     | |___|   |___| |      | |_| | |_| |  _ <  /  \
+     |       >       |      |____/ \___/|_| \_\/_/\_\
+      \   \HHHHH/   /
+       '.  '---'  .'        DOcker Runner for calculiX
+         '-.___.-'          100% nurd approved
+        ___/   \___
+       /  \ >X< /  \
 '@
 
 function Show-Splash {
@@ -34,9 +33,9 @@ function Show-Splash {
     $text = $Splash
     if (Get-DorxVersion) { $text = $text -replace 'calculiX', "calculiX $(Get-DorxVersion)" }
     foreach ($line in $text -split "`r?`n") {
-        $line = $line.PadRight(42)
-        Write-Host $line.Substring(0, 42) -ForegroundColor Cyan -NoNewline
-        Write-Host $line.Substring(42) -ForegroundColor White
+        $line = $line.PadRight(28)
+        Write-Host $line.Substring(0, 28) -ForegroundColor Cyan -NoNewline
+        Write-Host $line.Substring(28) -ForegroundColor White
     }
 }
 
@@ -154,7 +153,7 @@ function Read-Settings([string]$Path) {
     }
     $emailKeys = 'to', 'from', 'smtp_host', 'smtp_port', 'smtp_security'
     $serverKeys = 'host', 'user', 'port', 'linux_dir', 'windows_dir', 'threads', 'memory',
-                  'image_file', 'unload_image', 'solver'
+                  'image_file', 'unload_image', 'solver', 'paraview'
     $sections = [ordered]@{ email = @{}; defaults = @{} }
     $name = $null
     $number = 0
@@ -178,7 +177,7 @@ function Read-Settings([string]$Path) {
     $servers = @()
     foreach ($name in $sections.Keys) {
         if ($name -eq 'email' -or $name -eq 'defaults') { continue }
-        $server = @{ name = $name; host = $name; threads = '8'; unload_image = 'no'; solver = 'mumps'
+        $server = @{ name = $name; host = $name; threads = '8'; unload_image = 'no'; solver = 'mumps'; paraview = 'no'
                      image_file = '~/.ccx-submit/ccx-mumps-amd64.tar.gz' }
         foreach ($from in $sections['defaults'], $sections[$name]) {
             foreach ($key in $from.Keys) { $server[$key] = $from[$key] }
@@ -190,8 +189,8 @@ function Read-Settings([string]$Path) {
         if ($server['threads'] -notmatch '^[1-9]\d*$') {
             throw "${Path}: threads in [$name] must be a number"
         }
-        if ($server['unload_image'] -notmatch '^(yes|no)$') {
-            throw "${Path}: unload_image in [$name] must be yes or no"
+        foreach ($key in 'unload_image', 'paraview') {
+            if ($server[$key] -notmatch '^(yes|no)$') { throw "${Path}: $key in [$name] must be yes or no" }
         }
         if ($server['solver'] -notmatch '^(mumps|spooles|iterative)$') {
             throw "${Path}: solver in [$name] must be mumps, spooles or iterative"
@@ -765,7 +764,7 @@ exit 0
     foreach ($line in $result.Lines) { Write-Host "  $line" }
 }
 
-function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, $Email) {
+function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, [bool]$ParaView, $Email) {
     if ($Decks.Count -eq 1) { $question = 'Email address for a message when the job ends, or N for none' }
     else { $question = 'Email address for a message when all jobs have ended, or N for none' }
     do {
@@ -816,6 +815,7 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         Write-Title 'Start'
         Set-Solver $Session $Decks $folder $Solver
         $command = "$submit$unload --threads $Threads --parallel $Parallel"
+        if ($ParaView) { $command += ' --paraview' }
         if ($Server['memory']) { $command += " --memory $(Quote $Server['memory'])" }
         if ($windows) { $command += " --windows-folder $(Quote $windows)" }
         if (-not $address) {
@@ -907,7 +907,8 @@ try {
     }
     $parallel = Read-Parallel $decks.Count $threads $status['free']
     $solver = Read-Solver $server['solver']
-    Submit-Jobs $session $server $status $decks $threads $parallel $solver $settings.email
+    $paraview = Read-YesNo 'Also convert the results for ParaView?' ($server['paraview'] -eq 'yes')
+    Submit-Jobs $session $server $status $decks $threads $parallel $solver $paraview $settings.email
 } catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
     $exitCode = 1

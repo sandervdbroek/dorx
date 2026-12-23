@@ -27,7 +27,7 @@ OUT = pathlib.Path(sys.argv[2]).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 DISTRO = "Ubuntu-24.04"
 PASSWORD = "manual-only"
-COLUMNS, ROWS = 98, 25
+COLUMNS, ROWS = 102, 25
 
 
 def server(command):
@@ -212,6 +212,7 @@ try:
     dorx.answer("password:", PASSWORD)
     dorx.answer("Threads (1-", "2", "first-3-threads")
     dorx.answer("Solver (", "")
+    dorx.answer("for ParaView? [y/N]", "")
     dorx.answer("or N for none", "")
     dorx.answer("Download it (about 70 MB)? [Y/n]", "", "first-4-image")
     dorx.finish("first-5-started")
@@ -233,6 +234,7 @@ try:
     dorx.answer("Threads per job", "1")
     dorx.answer("How many at the same time", "2", "several-3-parallel")
     dorx.answer("Solver (", "")
+    dorx.answer("for ParaView? [y/N]", "")
     dorx.answer("or N for none", "")
     dorx.answer("gave warnings, see above. Run anyway? [y/N]", "n", "several-4-warning")
     dorx.finish("several-5-started")
