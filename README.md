@@ -56,6 +56,8 @@ when the jobs have started.
   classic CalculiX solver, or `iterative`, which needs much less memory but can crash on contact
   with friction. DORX writes your choice in the copies of the decks on the server, also when a
   deck names another solver.
+- **Conversion.** Abaqus decks are converted at the same time, as far as the free CPUs and memory
+  of the server allow. The conversion needs about 15 times the size of a deck in memory.
 - **Conversion warnings.** If CalculiX lacks something your Abaqus deck uses, DORX shows what is
   left out. You can run the deck anyway, leave it out, or let the converter use the closest
   equivalent, such as a plain static step for a Riks step. Each replacement is marked `[APPROX]`,
