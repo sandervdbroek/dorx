@@ -94,9 +94,8 @@ foreach ($text in 'ccxview 1', 'ccxview 2') {
 $script:answers = @()
 function Read-Host([string]$Question) {
     if (-not $script:answers.Count) { throw "not expected: $Question" }
-    $answer, $script:answers = $script:answers
-    $script:answers = @($script:answers)
-    $answer
+    $script:answers[0]
+    $script:answers = @($script:answers | Select-Object -Skip 1)
 }
 function Choose([string]$Setting, [string[]]$Answers) {
     $script:answers = @($Answers)
