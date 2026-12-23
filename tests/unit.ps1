@@ -7,6 +7,9 @@ $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [
 foreach ($function in $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     . ([scriptblock]::Create($function.Extent.Text))
 }
+# The version of ccxview that dorx.ps1 downloads.
+. ([scriptblock]::Create($ast.Find({ $args[0] -is [Management.Automation.Language.AssignmentStatementAst] -and
+    $args[0].Left.Extent.Text -eq '$Ccxview' }, $false).Extent.Text))
 $Solvers = @{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE SCALING' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 $FileFacts = @{}
@@ -82,10 +85,54 @@ Check 'a page that is not ccxview is refused' ("$place" -like '*other.html is no
 $place = Send-Viewer $session 'none.html' '/tmp/a b' 6>&1
 Check 'a viewer that does not exist is reported' ("$place" -like '*none.html does not exist*')
 foreach ($text in 'ccxview 1', 'ccxview 2') {
-    [IO.File]::WriteAllText((Join-Path $folder 'viewer.html'), $text)
-    $place = @(Send-Viewer $session 'viewer.html' '/tmp/a b' 6>$null)[-1]
+    [IO.File]::WriteAllText((Join-Path $folder 'my viewer.html'), $text)
+    $place = @(Send-Viewer $session 'my viewer.html' '/tmp/a b' 6>$null)[-1]
     Check "the server gets $text" ((Invoke-Remote $session "cat $(Quote $place)").Text -ceq $text)
 }
+
+# The question about ccxview, with the answers from a list instead of the keyboard.
+$script:answers = @()
+function Read-Host([string]$Question) {
+    if (-not $script:answers.Count) { throw "not expected: $Question" }
+    $answer, $script:answers = $script:answers
+    $script:answers = @($script:answers)
+    $answer
+}
+function Choose([string]$Setting, [string[]]$Answers) {
+    $script:answers = @($Answers)
+    $script:lines = @(Select-Viewer $Setting 6>&1)
+    if ($script:answers.Count) { "too few questions"; return }
+    "$($script:lines[-1])"
+}
+$page = Join-Path $folder 'ccxview.html'
+$notes = Join-Path $folder 'ccxview.txt'
+$today = Get-Date -Format 'yyyy-MM-dd'
+Check 'viewer = no asks nothing' ((Choose 'no' @()) -eq '')
+Check 'a viewer in the settings asks nothing' ((Choose 'my viewer.html' @()) -eq 'my viewer.html')
+Check 'Enter means no 3D view' ((Choose '' @('')) -eq '' -and -not (Test-Path $page))
+Check 'N is remembered' ((Choose '' @()) -eq '' -and (Get-Content $notes) -contains 'use = n')
+Remove-Item $notes
+Check 'commercial work gets no 3D view and no download' ((Choose '' @('5', '3', '')) -eq '' -and -not (Test-Path $page))
+$good = $Ccxview.sha256
+$Ccxview.sha256 = '0' * 64
+Check 'another file than expected is refused' ((Choose '' @('y')) -eq '' -and -not (Test-Path $page) -and
+    "$script:lines" -like '*not the file that DORX expects*The jobs run without a 3D view*')
+$Ccxview.sha256 = $good
+Check 'ccxview is downloaded' ((Choose '' @('y')) -eq $page -and (Get-Item $page).Length -gt 3000000 -and
+    (Select-String -LiteralPath $page -Pattern 'ccxview' -SimpleMatch -Quiet))
+Check 'the answer, date and version are kept' ("$((Get-Content $notes) -match '^\w+ =')" -eq
+    "use = 3 date = $today version = $($Ccxview.version)")
+Check 'it is not downloaded again' ((Choose '' @('y')) -eq $page -and "$script:lines" -notlike '*Downloading*')
+$Ccxview.version = 'v99.0'
+$Ccxview.url = 'http://127.0.0.1:1/ccxview-web.zip'
+Check 'without a connection, the old version is used' ((Choose '' @('y')) -eq $page -and
+    "$script:lines" -like '*This did not work*uses the ccxview that is there*' -and (Test-Path $page))
+foreach ($use in 1, 2, 4) {
+    Remove-Item $notes
+    Check "answer $use does not ask about each project" ((Choose '' @("$use")) -eq $page -and (Choose '' @()) -eq $page)
+}
+Check 'nothing is left behind' (-not (Get-ChildItem $folder -Filter *.new) -and
+    -not (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'dorx-*'))
 Disconnect-Server $session
 Remove-Item -Recurse $folder
 exit $script:failed

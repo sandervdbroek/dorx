@@ -36,7 +36,6 @@ user = jdoe
 port = 2222
 threads = 1
 unload_image = yes
-viewer = my viewer.html
 paraview = yes
 
 [wsl]
@@ -195,7 +194,7 @@ def test_update():
     # The next release cannot be downloaded.
     (old / "version.txt").write_text("v9.9\n")
     script.write_bytes((DORX / "dorx.ps1").read_bytes().replace(
-        b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000").replace(b"dorx.zip\", $zip", b"no.zip\", $zip"))
+        b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000").replace(b"$latest/dorx.zip", b"$latest/no.zip"))
     screen, code = dorx([], [], program=old / "dorx.bat")
     check("a failed update is reported and DORX still runs", "so this is still v9.9" in screen
           and "linux_dir in [one] must start with" in screen)
@@ -213,8 +212,6 @@ print(server(f"bash '{in_wsl(TESTS)}/server.sh' {password}"))
 # WSL stops when nothing from Windows runs in it.
 keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"])
 (DORX / "servers.ini").write_text(SETTINGS)
-# The parts of ccxview.html that matter here.
-(DORX / "my viewer.html").write_text("<title>ccxview</title>\n<script>\n  var Module = {\n  };\n</script>\n<script>run()</script>\n")
 work = pathlib.Path(tempfile.mkdtemp())
 study = work / "My study"
 shutil.copytree(TESTS / "My study", study)
@@ -230,6 +227,8 @@ try:
         ("How many at the same time", "2"),
         ("?Do it anyway? [y/N]", "y"),
         ("Solver (mumps, spooles or iterative) [mumps]", ""),
+        ("or N for no 3D view? [N]", "3"),
+        ("Only for non-commercial work. [y/N]", "y"),
         ("or N for none", ""),
         ("Download it (about 70 MB)? [Y/n]", ""),
         ("approximate what CalculiX does not have (A)? [N]", "y"),
@@ -237,7 +236,7 @@ try:
     print(screen)
     check("the jobs have started", "Started 4 jobs, at most 2 at the same time" in screen and code == 0)
     check("Windows can see the results folder", "This PC cannot see" not in screen)
-    check("the viewer goes to the server", "my viewer.html  100%" in screen)
+    check("the viewer goes to the server", "ccxview.html  100%" in screen and (DORX / "ccxview.html").exists())
     check("files that are no decks are left out", screen.count("Left out:") == 4)
     mail = wait_for_mail("4 of 4 jobs finished")
     check("the email links to the folder in Windows",
@@ -272,6 +271,7 @@ try:
         ("Threads (1-", ""),
         ("Solver (mumps, spooles or iterative) [mumps]", "nothing"),
         ("Solver (mumps, spooles or iterative) [mumps]", "iter"),
+        ("Only for non-commercial work. [y/N]", "n"),
         ("or N for none", "you@example.com"),
         (f"The server has Docker image v0.9. Download {version}", ""),
         ("Remove them to save disk space? [Y/n]", ""),
@@ -288,6 +288,7 @@ try:
           and "ccx-mumps:busy" in images and not {"ccx-mumps:v0.8", "<none>:<none>"} & set(images))
     server("docker rm busy; docker rmi ccx-mumps:busy")
     check("one deck has started", "Started one_ccx on wsl" in screen and code == 0)
+    check("commercial work has no 3D view", "3D view  " not in screen and "make a page" not in screen)
     check("it shows what the conversion left out", "*DAMAGE INITIATION" in screen)
     mail = wait_for_mail("one_ccx finished")
     check("it used the chosen solver",
@@ -307,17 +308,18 @@ try:
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
         ("Solver (mumps, spooles or iterative) [mumps]", ""),
+        ("Only for non-commercial work. [y/N]", "y"),
         ("or N for none", ""),
         ("approximate what CalculiX does not have (A)? [N]", "a"),
         ("Run it like this? [y/N]", "y"),
     ])
     print(screen)
     check("it approximates a Riks step", "[APPROX] *STATIC, RIKS" in screen and code == 0)
-    check("the server already has the viewer", "my viewer.html  100%" not in screen)
+    check("the server already has the viewer", "ccxview.html  100%" not in screen and "Downloading ccxview" not in screen)
     mail = quopri.decodestring(wait_for_mail("one_ccx finished").encode()).decode()
     folder = max(pathlib.Path(POOL).glob("one_*"), key=lambda path: path.name)
     page = (folder / "one_ccx.html").read_text() if (folder / "one_ccx.html").exists() else ""
-    check("there is a page with the results", '"name": "/one_ccx.frd"' in page and "run()" in page
+    check("there is a page with the results", '"name": "/one_ccx.frd"' in page and "Basem Rajjoub" in page
           and "3D view  *.html" in screen)
     check("the email links to that page", re.search(r'href="file://wsl.localhost/[^"]*/one_ccx.html"', mail))
     check("the results are converted for ParaView", (folder / "one_ccx.pvd").exists()
@@ -330,5 +332,6 @@ try:
 finally:
     keep.terminate()
     os.remove(DORX / "servers.ini")
-    os.remove(DORX / "my viewer.html")
+    for name in "ccxview.html", "ccxview.txt":
+        (DORX / name).unlink(missing_ok=True)
 sys.exit(1 if check.failed else 0)

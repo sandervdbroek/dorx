@@ -57,12 +57,14 @@ have started.
   left out. You can run the deck anyway, leave it out, or let the converter use the closest
   equivalent, such as a plain static step for a Riks step. Each replacement is marked `[APPROX]`,
   and DORX asks again before it runs the deck.
-- **Results in 3D.** With the setting `viewer`, each job also gets a page `*.html` that shows the
-  results in your browser, and the email links to it. The viewer is
-  [ccxview](https://github.com/BasemRajjoub/ccxview), which is not part of DORX: download
-  `ccxview-web.zip` from its [releases](https://github.com/BasemRajjoub/ccxview/releases) and put
-  `ccxview.html` next to `servers.ini`. Read its license first: it is free for personal use, small
-  companies and non-commercial research, and others need a paid license.
+- **Results in 3D.** Each job can also get a page `*.html` that shows the results in your browser,
+  and the email links to it. The viewer is [ccxview](https://github.com/BasemRajjoub/ccxview) by
+  Basem Rajjoub, which is not part of DORX and has its own license. The first time, DORX asks which
+  use applies to you and then downloads it from its GitHub release. It is free for personal use, for
+  small companies and for the non-commercial work of institutions. In that last case DORX asks for
+  each submission whether the work is non-commercial. Other work needs a
+  [paid license](https://ccxview.com/commercial/). Your answer is in `ccxview.txt`, next to
+  `servers.ini`. Delete that file to answer again.
 - **ParaView.** With `paraview = yes`, DORX also converts the results for
   [ParaView](https://www.paraview.org). Open the `.pvd` file, and keep the folder
   `*_paraview` next to it.
@@ -83,7 +85,7 @@ have started.
 | `windows_dir` | The same folder as Windows sees it, such as `X:\jdoe\calculix`. The email links to it. |
 | `threads` | Number of threads per job to suggest. It suggests fewer if the server is busy. |
 | `solver` | Solver to suggest: `mumps`, `spooles` or `iterative`. |
-| `viewer` | Your copy of `ccxview.html`, for a page with the results in 3D. The default is no page. |
+| `viewer` | `no` turns off the 3D view and its questions. You can also give the place of your own `ccxview.html`. DORX then asks nothing, so check its license yourself. |
 | `paraview` | `yes` also converts the results for ParaView. The default is `no`. |
 | `image_file` | Where the Docker image is kept on the server. |
 | `unload_image` | `yes` removes the image from Docker when your last job has ended. It is loaded again when needed. |

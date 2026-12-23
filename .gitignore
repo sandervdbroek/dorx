@@ -1,5 +1,8 @@
 # Your own settings.
 servers.ini
+# ccxview, which DORX downloads, and your answer about its license.
+ccxview.html
+ccxview.txt
 .DS_Store
 __pycache__/
 zip/

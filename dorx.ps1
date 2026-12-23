@@ -10,6 +10,13 @@ $ErrorActionPreference = 'Stop'
 # DORX updates itself from the releases of dorx. The Docker image with CalculiX and
 # abq2ccx comes from the releases of ccxdocker.
 $GitHub = 'https://github.com/sandervdbroek'
+# The viewer for the results. It has its own license, so it is not part of DORX: whoever may use
+# it gets it from its author. A new version has to be tested with frd2html of ccxdocker first.
+$Ccxview = @{
+    version = 'v0.2.11'
+    url = 'https://github.com/BasemRajjoub/ccxview/releases/download/v0.2.11/ccxview-web.zip'
+    sha256 = 'acbb4ec94b3992c9a553d87415f41b5db037c3b102125f8e82faeceaaf4ca8f4'
+}
 if (-not $Config) { $Config = Join-Path $PSScriptRoot 'servers.ini' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 
@@ -72,6 +79,26 @@ function Get-DorxVersion {
     if (Test-Path -LiteralPath $file) { "$(Get-Content -LiteralPath $file -TotalCount 1)".Trim() }
 }
 
+function Get-Sha256([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try { $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($stream) } finally { $stream.Close() }
+    [BitConverter]::ToString($hash).Replace('-', '').ToLower()
+}
+
+# Download a zip file and unpack it in a folder.
+function Get-Zip([string]$Url, [string]$Folder, [string]$Sha256) {
+    [Net.ServicePointManager]::SecurityProtocol =
+        [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $zip = Join-Path $Folder 'download.zip'
+    $client = New-Object Net.WebClient
+    if ($client.Proxy) { $client.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
+    $client.DownloadFile($Url, $zip)
+    if ($Sha256 -and (Get-Sha256 $zip) -ne $Sha256) { throw 'the download is not the file that DORX expects' }
+    # Not Expand-Archive: started from PowerShell 7, this one finds a version that fails.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $Folder)
+}
+
 # Replace DORX with the newest release. Returns $true if it has to start again.
 # Your servers.ini is not part of a release and stays as it is.
 function Update-Dorx {
@@ -86,13 +113,7 @@ function Update-Dorx {
     $files = @()
     try {
         $null = New-Item -ItemType Directory $folder
-        $zip = Join-Path $folder 'dorx.zip'
-        $client = New-Object Net.WebClient
-        if ($client.Proxy) { $client.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
-        $client.DownloadFile("$GitHub/dorx/releases/download/$latest/dorx.zip", $zip)
-        # Not Expand-Archive: started from PowerShell 7, this one finds a version that fails.
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $folder)
+        Get-Zip "$GitHub/dorx/releases/download/$latest/dorx.zip" $folder
         $new = (Get-Item -LiteralPath (Join-Path $folder 'dorx')).FullName
         if ("$(Get-Content -LiteralPath (Join-Path $new 'version.txt'))".Trim() -ne $latest) {
             throw 'the download is not complete'
@@ -718,6 +739,91 @@ function Send-Tools($Session, $Email, [string]$Address) {
     $folder
 }
 
+# Download ccxview.html. Returns $false if that did not work.
+function Get-Viewer([string]$Target) {
+    Write-Host '  Downloading ccxview...'
+    $folder = Join-Path ([IO.Path]::GetTempPath()) "dorx-$([Guid]::NewGuid())"
+    try {
+        $null = New-Item -ItemType Directory $folder
+        Get-Zip $Ccxview.url $folder $Ccxview.sha256
+        Copy-Item -LiteralPath (Join-Path $folder 'ccxview-web/ccxview.html') "$Target.new" -Force
+        Move-Item -LiteralPath "$Target.new" $Target -Force
+        $true
+    } catch {
+        Write-Note "  This did not work: $($_.Exception.Message)"
+        $false
+    } finally {
+        Remove-Item -LiteralPath "$Target.new" -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Which viewer to use for this submission, or '' for none. The first time, ask if ccxview may be
+# used, and download it. The answer is kept in ccxview.txt, next to servers.ini.
+function Select-Viewer([string]$Setting) {
+    if ($Setting -eq 'no') { return '' }
+    # Who chooses a viewer in servers.ini takes care of the license.
+    if ($Setting) { return $Setting }
+    $folder = Split-Path -Parent (Resolve-Path -LiteralPath $Config).ProviderPath
+    $page = Join-Path $folder 'ccxview.html'
+    $file = Join-Path $folder 'ccxview.txt'
+    $kept = @{ use = ''; date = ''; version = '' }
+    if (Test-Path -LiteralPath $file) {
+        foreach ($line in [IO.File]::ReadAllLines($file)) {
+            if ($line -match '^(use|date|version) = (\S+)$') { $kept[$Matches[1]] = $Matches[2] }
+        }
+    }
+    $save = {
+        $text = @"
+; Your answer about ccxview, the 3D view. Delete this file to answer again.
+; 1 = personal, 2 = small company, 3 = non-commercial work of an institution,
+; 4 = license or permission, n = no 3D view
+use = $($kept.use)
+date = $($kept.date)
+version = $($kept.version)
+"@
+        try { [IO.File]::WriteAllText($file, $text, $Utf8) }
+        catch { Write-Note "  Your answer could not be saved: $($_.Exception.Message)" }
+    }
+
+    if ($kept.use -notmatch '^[1-4n]$') {
+        Write-Title '3D view'
+        Write-Host '  Your browser can show the results in 3D with ccxview, by Basem Rajjoub. You can use it for:'
+        Write-Host '    1  Personal, non-commercial study, research or hobby'
+        Write-Host '    2  A company with fewer than 100 people and less than about 1 million USD revenue a year'
+        Write-Host '    3  Non-commercial work of a school, research institute, non-profit, charity or government'
+        Write-Host '    4  Any work, if you have a paid license or permission from the author'
+        Write-Host '  Paid license: https://ccxview.com/commercial/'
+        Write-Host "  With 1-4 you accept https://github.com/BasemRajjoub/ccxview/blob/$($Ccxview.version)/LICENSE"
+        do {
+            $answer = Read-Answer 'Which one applies to you (1-4), or N for no 3D view?' 'N'
+        } while ($answer -notmatch '^([1-4]|n|no)$')
+        $kept.use = $answer.Substring(0, 1).ToLower()
+        $kept.date = Get-Date -Format 'yyyy-MM-dd'
+        $kept.version = ''
+        & $save
+        if ($kept.use -eq 'n') { Write-Host "  To change this later, delete $file" }
+    }
+    if ($kept.use -eq 'n') { return '' }
+    # The same person can also work on commercial projects.
+    if ($kept.use -eq '3' -and -not (Read-YesNo 'Make a 3D view? Only for non-commercial work.' $false)) { return '' }
+
+    $there = Test-Path -LiteralPath $page
+    if (-not $there -or $kept.version -ne $Ccxview.version) {
+        if (Get-Viewer $page) {
+            $kept.version = $Ccxview.version
+            & $save
+        } elseif ($there) {
+            Write-Host '  DORX uses the ccxview that is there.'
+        } else {
+            Write-Host "  The jobs run without a 3D view. You can also download it yourself, from`n  $($Ccxview.url)"
+            Write-Host "  Put its ccxview.html in $folder and set viewer = ccxview.html in servers.ini."
+            return ''
+        }
+    }
+    $page
+}
+
 # Put ccxview.html on the server, for a page with the results of each job. Returns its place,
 # or '' if there is nothing to use.
 function Send-Viewer($Session, [string]$Path, [string]$Folder) {
@@ -734,11 +840,8 @@ function Send-Viewer($Session, [string]$Path, [string]$Folder) {
         Write-Note "  There will be no 3D view: $Path $problem."
         return ''
     }
-    $stream = [IO.File]::OpenRead($Path)
-    try { $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($stream) } finally { $stream.Close() }
-    $hash = [BitConverter]::ToString($hash).Replace('-', '').ToLower()
     $target = "$Folder/ccxview.html"
-    if ("$((Invoke-Remote $Session "sha256sum $(Quote $target) 2>/dev/null").Lines)" -notmatch "^$hash") {
+    if ("$((Invoke-Remote $Session "sha256sum $(Quote $target) 2>/dev/null").Lines)" -notmatch "^$(Get-Sha256 $Path)") {
         Send-File $Session $Path "$target.new"
         $null = Assert-Remote $Session "mv -f $(Quote "$target.new") $(Quote $target)" "Could not write $target on the server."
     }
@@ -1004,6 +1107,7 @@ try {
     }
     $parallel = Read-Parallel $decks.Count $threads $status['free']
     $solver = Read-Solver $server['solver']
+    $server['viewer'] = Select-Viewer $server['viewer']
     Submit-Jobs $session $server $status $decks $threads $parallel $solver $settings.email
 } catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red

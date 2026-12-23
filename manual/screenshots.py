@@ -13,9 +13,7 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 import winreg
-import zipfile
 
 import win32con
 import win32console
@@ -221,10 +219,6 @@ with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as hosts:
 os.environ["DORX_UPDATED"] = "1"
 script = DORX / "dorx.ps1"
 script.write_bytes(script.read_bytes().replace(b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000"))
-urllib.request.urlretrieve("https://github.com/BasemRajjoub/ccxview/releases/download/v0.2.11/ccxview-web.zip",
-                           "ccxview-web.zip")
-with zipfile.ZipFile("ccxview-web.zip") as archive:
-    (DORX / "ccxview.html").write_bytes(archive.read("ccxview-web/ccxview.html"))
 
 try:
     explorer(DORX, "folder")
@@ -237,8 +231,7 @@ try:
     time.sleep(3)
     photograph(window, "settings")
     notepad.terminate()
-    (DORX / "servers.ini").write_text(settings.replace("smtp.example.com", "127.0.0.1").replace(
-        "[defaults]\n", "[defaults]\nviewer = ccxview.html\n"))
+    (DORX / "servers.ini").write_text(settings.replace("smtp.example.com", "127.0.0.1"))
     release_image()
 
     # The first job: the example, a new server and no image yet.
@@ -250,6 +243,8 @@ try:
     dorx.answer("password:", PASSWORD)
     dorx.answer("Threads (1-", "2", "first-3-threads")
     dorx.answer("Solver (", "")
+    dorx.answer("or N for no 3D view? [N]", "3")
+    dorx.answer("Only for non-commercial work. [y/N]", "y", "first-4-viewer")
     dorx.answer("or N for none", "")
     dorx.answer("Download it (about 70 MB)? [Y/n]", "", "first-4-image")
     dorx.finish("first-5-started")
@@ -271,6 +266,7 @@ try:
     dorx.answer("Threads per job", "1")
     dorx.answer("How many at the same time", "2", "several-3-parallel")
     dorx.answer("Solver (", "")
+    dorx.answer("Only for non-commercial work. [y/N]", "y")
     dorx.answer("or N for none", "")
     dorx.answer("approximate what CalculiX does not have (A)? [N]", "n", "several-4-warning")
     dorx.finish("several-5-started")

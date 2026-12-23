@@ -42,9 +42,8 @@ threads = 4
 ; Also possible:
 ; Solver to suggest: mumps (normally the best), spooles or iterative.
 ; solver = spooles
-; A page with the results in 3D for each job. Download ccxview-web.zip from
-; https://github.com/BasemRajjoub/ccxview/releases and put its ccxview.html here:
-; viewer = ccxview.html
+; DORX offers a page with the results in 3D for each job. To turn that off:
+; viewer = no
 ; Also convert the results for ParaView:
 ; paraview = yes
 ; port = 2222

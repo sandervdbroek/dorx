@@ -92,11 +92,11 @@
 </ul>
 <div class="step"><h2><b>1</b>Download and unpack</h2>
 <p>Download <code>dorx.zip</code> from <a href="https://github.com/sandervdbroek/dorx/releases/latest">github.com/sandervdbroek/dorx/releases/latest</a>. Right-click it, choose <i>Properties</i>, tick <i>Unblock</i> if you see it, and click <i>OK</i>. Then right-click it again and choose <i>Extract All</i>. Use a folder of your own, such as <code>Documents</code>, so that DORX can update itself there.</p>
-<figure class="shot"><img src="images/folder.png" alt="The DORX folder in File Explorer"><figcaption>The DORX folder. You start DORX with <code>dorx.bat</code>. Keep all files together. You add <code>ccxview.html</code> yourself, in step 3.</figcaption></figure></div>
+<figure class="shot"><img src="images/folder.png" alt="The DORX folder in File Explorer"><figcaption>The DORX folder. You start DORX with <code>dorx.bat</code>. Keep all files together.</figcaption></figure></div>
 <div class="step"><h2><b>2</b>Fill in your settings</h2>
 <p>Copy <code>servers.ini.example</code>, name the copy <code>servers.ini</code> and open it with Notepad. If you do not see the part after the dot in file names, turn on <i>View &gt; Show &gt; File name extensions</i> in File Explorer. Lines that start with <code>;</code> are explanations.</p>
 <p>Does a colleague already use DORX? Copy their <code>servers.ini</code> and only change the user name, folders and email address.</p></div>
-<figure class="shot"><img src="images/settings.png" style="width:60%" alt="servers.ini in Notepad"><figcaption>The settings, in Notepad. Each server has its own part, which starts with a name between square brackets.</figcaption></figure>
+<figure class="shot"><img src="images/settings.png" style="width:78%" alt="servers.ini in Notepad"><figcaption>The settings, in Notepad. Each server has its own part, which starts with a name between square brackets.</figcaption></figure>
 <table>
 <tr><th>Setting</th><th>What to fill in</th></tr>
 <tr><td><code>to</code> and <code>from</code></td><td>Your email address.</td></tr>
@@ -107,10 +107,6 @@
 <tr><td><code>linux_dir</code> and <code>windows_dir</code></td><td>The folder for your jobs. It is <b>one folder with two names</b>: <code>linux_dir</code> is how the server sees it, such as <code>/pool/jdoe/calculix</code>, and <code>windows_dir</code> is how your PC sees it, such as <code>X:\jdoe\calculix</code>. Every time you submit, DORX makes a new folder in it with the date and time.</td></tr>
 </table>
 <p>That is all. Updates never change your <code>servers.ini</code>.</p>
-<div class="step"><h2><b>3</b>Get the 3D viewer (recommended)</h2>
-<p>With the free viewer <b>ccxview</b>, every job also gets a page that shows the results in your browser. It is made by someone else, so you download it yourself:</p>
-<ol><li>Download <code>ccxview-web.zip</code> from <a href="https://github.com/BasemRajjoub/ccxview/releases">github.com/BasemRajjoub/ccxview/releases</a> and unpack it.</li><li>Copy <code>ccxview.html</code> to the DORX folder, next to <code>servers.ini</code>.</li><li>Add this line to <code>servers.ini</code>, under <code>[defaults]</code>: <code>viewer = ccxview.html</code></li></ol>
-<div class="box care"><p><b>Check the license first.</b> ccxview is free for personal use, small companies and non-commercial research. Others need a paid license. Its download page has the details.</p></div></div>
 
 <h1>Your first job</h1>
 <p>The <code>example</code> folder has a small deck, <code>cantilever.inp</code>: a steel beam of 1 meter, clamped at one end, with a force of 1000 N on the other. It takes a second to solve.</p>
@@ -151,12 +147,15 @@ S
 <figure class="shot console"><img src="images/first-2-new-server.png" alt="The first connection to a server"><figcaption>The first connection to a server. The question about the key comes only once.</figcaption></figure></div>
 <div class="step"><h2><b>3</b>Choose the threads and the solver</h2>
 <p>DORX shows how busy the server is. More threads make a large model faster, but a small one hardly. Leave some free CPUs for others. DORX warns you if you ask for more than are free.</p>
-<p>Then DORX asks for the <b>solver</b>, the part of CalculiX that solves the equations. Press <kbd>Enter</kbd> for MUMPS. Chapter 9 says when another one helps.</p>
+<p>Then DORX asks for the <b>solver</b>, the part of CalculiX that solves the equations. Press <kbd>Enter</kbd> for MUMPS. Chapter 9 says when another one helps.</p></div>
+<div class="step"><h2><b>4</b>Choose the 3D view</h2>
+<p>DORX can make a page that shows the results in 3D in your browser. It uses <b>ccxview</b>, made by Basem Rajjoub, which is free for some uses only. The first time, DORX asks which use applies to you, and then downloads it.</p>
+<figure class="shot console"><img src="images/first-4-viewer.png" alt="The question about ccxview"><figcaption>With <kbd>3</kbd>, DORX asks for each submission if the work is non-commercial. A paid project for a company usually is not.</figcaption></figure>
 <figure class="shot console"><img src="images/first-3-threads.png" alt="The load of the server and the number of threads"><figcaption>With several servers, you can type <kbd>S</kbd> here to try another one.</figcaption></figure></div>
-<div class="step"><h2><b>4</b>Email, and the Docker image</h2>
+<div class="step"><h2><b>5</b>Email, and the Docker image</h2>
 <p>Press <kbd>Enter</kbd> to get an email when the job has ended. The first time on a server, DORX offers to download the Docker image with CalculiX. Press <kbd>Enter</kbd> again. This happens once, until there is a new version.</p>
 <figure class="shot console"><img src="images/first-4-image.png" alt="DORX offers to download the image"></figure></div>
-<div class="step"><h2><b>5</b>Started</h2>
+<div class="step"><h2><b>6</b>Started</h2>
 <p>The job now runs on the server. You can close the window.</p>
 <figure class="shot console"><img src="images/first-5-started.png" alt="The job has started"><figcaption>DORX shows where the results will be and how to stop the job.</figcaption></figure></div>
 
@@ -167,7 +166,7 @@ S
 <figure class="shot"><img style="width:62%" src="images/first-6-results.png" alt="The results in File Explorer"><figcaption>The folder of the job, with the date and time in its name: year, month, day, then hours, minutes and seconds. You never overwrite old results.</figcaption></figure>
 <table>
 <tr><th>File</th><th>What is in it</th></tr>
-<tr><td><code>cantilever.html</code></td><td><b>The results in 3D.</b> Double-click it. It is there if you set up the viewer (chapter 3).</td></tr>
+<tr><td><code>cantilever.html</code></td><td><b>The results in 3D.</b> Double-click it. It is there if you chose the 3D view.</td></tr>
 <tr><td><code>cantilever.frd</code></td><td><b>The results</b> for other programs: displacements, stresses and so on, for the whole model.</td></tr>
 <tr><td><code>cantilever.dat</code></td><td>Results as numbers, for the nodes and elements you asked for in the deck.</td></tr>
 <tr><td><code>cantilever.ccx.log</code></td><td>Everything CalculiX said while it was running. <b>Look here first if something went wrong.</b></td></tr>
@@ -177,7 +176,7 @@ S
 <tr><td><code>cantilever.12d</code></td><td>How beams and shells were turned into solids. You can ignore it.</td></tr>
 </table>
 <h2>See the results in 3D</h2>
-<p>Double-click <code>cantilever.html</code>, or click the link in the email. Your browser shows the model with its results. Nothing has to be installed, and the results stay on your PC. The file contains everything, so you can also send it to a colleague.</p>
+<p>Double-click <code>cantilever.html</code>, or click the link in the email. Your browser shows the model with its results. Nothing has to be installed, and the results stay on your PC. The file contains everything, so you can also send it to a colleague. It contains ccxview too, so outside your organization the same rules for free use apply.</p>
 <figure class="shot"><img style="width:88%" src="images/viewer.png" alt="The example in ccxview"><figcaption>The example in ccxview. The colors show how far each point moves, in mm. The bending is drawn 34 times too large, as the number after <i>Deform</i> says, because you would not see 3 mm on a beam of 1 meter.</figcaption></figure>
 <table>
 <tr><th>To</th><th>Do this</th></tr>
@@ -304,6 +303,7 @@ S
 <tr><td>Not get an email</td><td>Type <kbd>N</kbd> when DORX asks for the address.</td></tr>
 <tr><td>Approximate a deck</td><td>Type <kbd>A</kbd> when DORX shows the warnings of the conversion.</td></tr>
 <tr><td>See the results</td><td>Click the 3D view in the email, or double-click the <code>.html</code> file.</td></tr>
+<tr><td>Change your answer about the 3D view</td><td>Delete <code>ccxview.txt</code> in the DORX folder.</td></tr>
 <tr><td>Find out why a job failed</td><td>Look for <code>*ERROR</code> in the <code>.ccx.log</code> file.</td></tr>
 </table>
 <h2>All settings in servers.ini</h2>
@@ -313,7 +313,7 @@ S
 <tr><td><code>linux_dir</code>, <code>windows_dir</code></td><td>The folder for your jobs, as the server and as your PC see it.</td></tr>
 <tr><td><code>threads</code></td><td>The number of threads to suggest. DORX suggests fewer if the server is busy.</td></tr>
 <tr><td><code>solver</code></td><td>The solver to suggest: <code>mumps</code>, <code>spooles</code> or <code>iterative</code>.</td></tr>
-<tr><td><code>viewer</code></td><td>The place of <code>ccxview.html</code> on your PC, for a page with the results in 3D.</td></tr>
+<tr><td><code>viewer</code></td><td><code>no</code> turns off the 3D view. Or the place of your own <code>ccxview.html</code>, if you have a license.</td></tr>
 <tr><td><code>paraview</code></td><td><code>yes</code> also converts the results for ParaView.</td></tr>
 <tr><td><code>memory</code></td><td>The most memory per job, such as <code>60g</code>. Not every server supports this.</td></tr>
 <tr><td><code>image_file</code></td><td>Where the Docker image is kept on the server.</td></tr>
