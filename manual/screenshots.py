@@ -7,6 +7,7 @@ The server is the Ubuntu in WSL of the tests. Its /pool is a shared folder of Wi
 """
 import ctypes
 import ctypes.wintypes
+import os
 import pathlib
 import shutil
 import subprocess
@@ -185,6 +186,10 @@ print(server(f"hostname bigserver; bash '{tests}/server.sh' {PASSWORD}"))
 with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as hosts:
     hosts.write("\n127.0.0.1 bigserver.example.com smallserver.example.com\n")
 
+# The version that the manual is about.
+(DORX / "version.txt").write_text("v1.0\n")
+os.environ["DORX_UPDATED"] = "1"
+
 try:
     explorer(DORX, "folder")
 
@@ -208,7 +213,7 @@ try:
     dorx.answer("Threads (1-", "2", "first-3-threads")
     dorx.answer("Solver (", "")
     dorx.answer("or N for none", "")
-    dorx.answer("The Docker image is not on the server.", "", "first-4-image")
+    dorx.answer("Download it (about 70 MB)? [Y/n]", "", "first-4-image")
     dorx.finish("first-5-started")
     wait_for_mail("cantilever finished")
     folder = next(pathlib.Path(r"X:\jdoe\calculix").glob("cantilever_*"))

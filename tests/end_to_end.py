@@ -212,7 +212,7 @@ try:
         ("?Do it anyway? [y/N]", "y"),
         ("Solver (mumps, spooles or iterative) [mumps]", ""),
         ("or N for none", ""),
-        ("The Docker image is not on the server.", ""),
+        ("Download it (about 70 MB)? [Y/n]", ""),
         ("gave warnings, see above. Run anyway? [y/N]", "y"),
     ])
     print(screen)

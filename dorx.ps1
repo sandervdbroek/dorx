@@ -636,7 +636,8 @@ function Initialize-Server($Session, $Status) {
     $file = $Status['image_file']
     $latest = Get-LatestRelease 'ccxdocker'
     if (-not $Status['has_image'] -and -not $Status['has_file']) {
-        if (-not (Read-YesNo "The Docker image is not on the server. Download it (about 70 MB) to ${file}?" $true)) {
+        Write-Host "The Docker image is not on the server. Its place is $file"
+        if (-not (Read-YesNo 'Download it (about 70 MB)?' $true)) {
             throw "Stopped. Put the image at $file yourself, or change image_file in the settings."
         }
         Update-Image $Session $file $latest
