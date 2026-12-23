@@ -26,7 +26,7 @@ jobs:
         run: |
           pip install --quiet pywin32 pillow
           powershell -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' || true
-          bash make-zip.sh && mkdir /c/dorx-manual && unzip -q dorx.zip -d /c/dorx-manual
+          bash make-zip.sh && mkdir /c/dorx-manual && 7z x -bso0 dorx.zip -o/c/dorx-manual
           python manual/screenshots.py 'C:\dorx-manual\dorx' shots
       - uses: actions/upload-artifact@v7
         if: always()

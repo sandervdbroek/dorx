@@ -61,7 +61,7 @@ def find_window(kind, title=""):
     raise SystemExit(f"no window {kind} {title}")
 
 
-def explorer(folder, name, size=(860, 420)):
+def explorer(folder, name, size=(1200, 520)):
     subprocess.Popen(["explorer.exe", str(folder)])
     window = find_window("CabinetWClass", pathlib.PureWindowsPath(folder).name)
     win32gui.SetWindowPos(window, win32con.HWND_TOPMOST, 10, 10, *size, 0)
@@ -150,7 +150,7 @@ def wait_for_mail(subject):
 # Larger letters in the console, and the classic console window.
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Console") as key:
     winreg.SetValueEx(key, "FaceName", 0, winreg.REG_SZ, "Consolas")
-    for name, value in {"FontFamily": 0x36, "FontWeight": 400, "FontSize": 18 << 16,
+    for name, value in {"FontFamily": 0x36, "FontWeight": 400, "FontSize": 24 << 16,
                         "WindowSize": ROWS << 16 | COLUMNS, "ScreenBufferSize": 2000 << 16 | COLUMNS,
                         "QuickEdit": 0}.items():
         winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, value)
@@ -179,7 +179,7 @@ try:
     shutil.copy(DORX / "servers.ini.example", DORX / "servers.ini")
     notepad = subprocess.Popen(["notepad.exe", str(DORX / "servers.ini")])
     window = find_window("Notepad", "servers.ini")
-    win32gui.SetWindowPos(window, win32con.HWND_TOPMOST, 10, 10, 860, 700, 0)
+    win32gui.SetWindowPos(window, win32con.HWND_TOPMOST, 10, 10, 1100, 960, 0)
     time.sleep(3)
     photograph(window, "settings")
     notepad.terminate()
