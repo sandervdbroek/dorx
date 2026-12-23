@@ -1,0 +1,7 @@
+# Windows reads these files.
+* text=auto
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+servers.ini.example text eol=crlf
+/tests/My[[:space:]]study/** text eol=crlf
+*.sh text eol=lf

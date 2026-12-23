@@ -1,0 +1,3 @@
+[submodule "ccxdocker"]
+	path = ccxdocker
+	url = https://github.com/sandervdbroek/ccxdocker.git

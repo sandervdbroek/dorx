@@ -1,0 +1,4 @@
+# Your own settings.
+servers.ini
+.DS_Store
+__pycache__/

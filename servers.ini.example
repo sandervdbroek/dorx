@@ -1,0 +1,48 @@
+; Settings for DORX. Copy this file to servers.ini and fill it in.
+; A line that starts with ; or # is a comment.
+
+[email]
+; Address to suggest for the email at the end. You can change it each time.
+to = me@example.com
+
+; Your mail server. This example is for one without a login or encryption.
+; Without smtp_host, the server's own ~/.config/ccx-submit/smtp.env is used;
+; do that if your mail server needs a password, so that it is not stored here.
+smtp_host = smtp.example.com
+smtp_port = 25
+smtp_security = none
+from = me@example.com
+
+[defaults]
+; Settings for all servers. Each can also be set, or changed, per server.
+user = jdoe
+
+; Number of threads per job to suggest. It suggests fewer if the server is busy.
+threads = 16
+
+; Remove the Docker image when your last job on the server has ended.
+; It is always loaded by itself when needed.
+unload_image = yes
+
+; One section per server. The name is what you see in the menu.
+[bigserver]
+host = bigserver.example.com
+
+; The folder for your jobs, as the server sees it and as Windows sees it.
+; Each job gets its own subfolder.
+linux_dir = /pool/jdoe/calculix
+windows_dir = X:\jdoe\calculix
+
+[smallserver]
+host = smallserver.example.com
+linux_dir = /data/pool/jdoe/calculix
+windows_dir = X:\jdoe\calculix
+threads = 4
+
+; Also possible:
+; port = 2222
+; Memory limit per job (does not work on every server):
+; memory = 60g
+; Where the Docker image is kept on the server. If it is not there, DORX
+; offers to download it. Servers that share a disk can share this file.
+; image_file = /pool/jdoe/ccx-mumps-amd64.tar.gz

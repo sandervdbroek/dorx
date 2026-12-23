@@ -1,0 +1,85 @@
+# DORX
+
+DOcker Runner for calculiX: submit CalculiX jobs from Windows to a Linux server, step
+by step.
+
+Drop a folder with decks on `dorx.bat`. DORX asks which decks to run, on which server,
+with how many threads, and one after another or at the same time. It shows how busy the
+server is, converts Abaqus decks, uploads everything and starts the jobs. You get an
+email with a link to the results when all have ended.
+
+## Install
+
+You need Windows 10 or 11 with its OpenSSH client (normally installed), and a Linux
+server with Docker that you can log in to over SSH.
+
+1. Download `dorx.zip` from the [latest release](https://github.com/sandervdbroek/dorx/releases/latest)
+   and unpack it. Keep the files together.
+2. Copy `servers.ini.example` to `servers.ini` and fill in your servers and email
+   settings. The file explains each setting.
+
+You do not have to install anything on the server. DORX puts its scripts there itself,
+in `~/.ccx-submit`, and offers to download the Docker image.
+
+## Run
+
+Drop a folder or a deck on `dorx.bat`, or double-click it and type the path. With a deck,
+you can also choose the other decks in its folder. You can close the window when the jobs
+have started.
+
+- **Which decks.** Files without `*STEP`, files that another deck includes, and decks
+  that were converted from another deck in the list are left out. DORX says which and why.
+- **Included files** are uploaded too. They must be in the deck's folder or below it and
+  be written with `/`, as in `*INCLUDE, INPUT=mesh/part.inp`.
+- **At the same time.** Every job needs its own memory. DORX compares the threads with
+  the free CPUs, but it cannot know how much memory your models need.
+- **Stopping.** The `kill` command that DORX shows stops the running jobs and cancels the
+  rest. `docker stop <name>` stops one job, after which the next one starts.
+- **Password.** You enter it once per submission, because everything uses one connection.
+  With an SSH key you do not enter it at all.
+- **Link in the email.** Some mail programs, such as Outlook on the web, do not open
+  links to folders. Copy the path into File Explorer instead.
+- **Rootless Docker** stops when you log out. DORX offers to change that. If the server
+  does not allow it, keep the window open until everything has ended.
+
+## Settings
+
+| Setting in `servers.ini` | Meaning |
+|:--|:--|
+| `linux_dir` | Folder for your jobs, as the server sees it. Each submission gets its own subfolder, with a folder per deck if there are several. |
+| `windows_dir` | The same folder as Windows sees it, such as `X:\jdoe\calculix`. The email links to it. |
+| `threads` | Number of threads per job to suggest. It suggests fewer if the server is busy. |
+| `image_file` | Where the Docker image is kept on the server. |
+| `unload_image` | `yes` removes the image from Docker when your last job has ended. It is loaded again when needed. |
+
+## Dependencies
+
+- [ccxdocker](https://github.com/sandervdbroek/ccxdocker) runs the jobs. It is a git
+  submodule, fixed to one version, so a new ccxdocker does not change DORX by itself.
+- [abq2ccx](https://github.com/sandervdbroek/abq2ccx) converts Abaqus decks. It is part of
+  the ccxdocker image, so its version follows from the ccxdocker release.
+
+Clone with the submodule:
+
+```bash
+git clone --recurse-submodules https://github.com/sandervdbroek/dorx.git
+```
+
+To use another ccxdocker release, check it out in the submodule and set the same version in
+`$CcxDocker` at the top of `dorx.ps1`:
+
+```bash
+git -C ccxdocker fetch --tags && git -C ccxdocker checkout v1.2
+```
+
+DORX does not replace an image that is already on a server. To get the new one, run
+`~/.ccx-submit/ccx-submit --unload` there and delete `image_file`.
+
+## Tests and releases
+
+GitHub tests every push on Windows, with a Linux server in WSL that really runs the jobs.
+Pushing a tag also publishes `dorx.zip` as a release:
+
+```bash
+git tag v1.0 && git push origin v1.0
+```

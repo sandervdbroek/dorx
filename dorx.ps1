@@ -1,0 +1,755 @@
+# DORX: DOcker Runner for calculiX.
+# Submits CalculiX jobs from Windows to a Linux server over SSH, step by step.
+# Start it with dorx.bat. The settings are in servers.ini next to it.
+# Works with the PowerShell 5.1 and the ssh.exe that come with Windows.
+param([string]$Deck, [string]$Config)
+
+Set-StrictMode -Version 2
+$ErrorActionPreference = 'Stop'
+
+# The Docker image with CalculiX and abq2ccx. The scripts that run it on the server
+# are in the ccxdocker folder; the README explains how to update both.
+$CcxDocker = 'v1.1'
+$ImageUrl = "https://github.com/sandervdbroek/ccxdocker/releases/download/$CcxDocker/ccx-mumps-amd64.tar.gz"
+if (-not $Config) { $Config = Join-Path $PSScriptRoot 'servers.ini' }
+$Utf8 = New-Object Text.UTF8Encoding $false
+
+$Splash = @'
+              .---.---.---.
+              |\ /|\ /|\ /|
+              | X | X | X |
+          .---+---+---+---+---.             ____   ___  ____  __  __
+          |\ /|\ /|\ /|\ /|\ /|            |  _ \ / _ \|  _ \ \ \/ /
+          | X | X | X | X | X |    __  __  | | | | | | | |_) | \  /
+    ______|___|___|___|___|___|__  \ \/ /  | |_| | |_| |  _ <  /  \
+  .'    __    __                 '-.\  /   |____/ \___/|_| \_\/_/\_\
+ /     /o \__/o \                   / /
+|      \__/  \__/                  / /     DOcker Runner for calculiX
+ \        ___                    .' /      100% nurd approved
+  '.     '---'                .-'--'
+~~~~'-.___________________.-'~~~~~~~~~
+'@
+
+function Show-Splash {
+    Write-Host ''
+    foreach ($line in $Splash -split "`r?`n") {
+        $line = $line.PadRight(42)
+        Write-Host $line.Substring(0, 42) -ForegroundColor Cyan -NoNewline
+        Write-Host $line.Substring(42) -ForegroundColor White
+    }
+}
+
+# ------------------------------------------------------------------ questions
+
+function Read-Answer([string]$Question, [string]$Default) {
+    if ($Default) { $Question += " [$Default]" }
+    $answer = "$(Read-Host $Question)".Trim()
+    if ($answer) { $answer } else { $Default }
+}
+
+function Read-YesNo([string]$Question, [bool]$Default) {
+    if ($Default) { $choices = '[Y/n]' } else { $choices = '[y/N]' }
+    while ($true) {
+        switch -Regex ("$(Read-Host "$Question $choices")".Trim()) {
+            '^$'         { return $Default }
+            '^(y|yes)$'  { return $true }
+            '^(n|no)$'   { return $false }
+        }
+    }
+}
+
+function Write-Title([string]$Text) { Write-Host "`n$Text" -ForegroundColor Cyan }
+function Write-Note([string]$Text) { Write-Host $Text -ForegroundColor Yellow }
+
+# ------------------------------------------------------------------- settings
+
+function Read-Settings([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw "There are no settings yet. Copy servers.ini.example to $Path and fill it in."
+    }
+    $emailKeys = 'to', 'from', 'smtp_host', 'smtp_port', 'smtp_security'
+    $serverKeys = 'host', 'user', 'port', 'linux_dir', 'windows_dir', 'threads', 'memory',
+                  'image_file', 'unload_image'
+    $sections = [ordered]@{ email = @{}; defaults = @{} }
+    $name = $null
+    $number = 0
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $number++
+        $line = $line.Trim()
+        if ($line -match '^([;#]|$)') { continue }
+        if ($line -match '^\[(.+)\]$') {
+            $name = $Matches[1].Trim()
+            if (-not $sections.Contains($name)) { $sections[$name] = @{} }
+            continue
+        }
+        $key, $value = $line -split '\s*=\s*', 2
+        if ($name -eq 'email') { $known = $emailKeys } else { $known = $serverKeys }
+        if ($null -eq $value -or -not $name -or $known -notcontains $key) {
+            throw "${Path}, line ${number}: unknown setting '$line'"
+        }
+        if ($value) { $sections[$name][$key] = $value }
+    }
+
+    $servers = @()
+    foreach ($name in $sections.Keys) {
+        if ($name -eq 'email' -or $name -eq 'defaults') { continue }
+        $server = @{ name = $name; host = $name; threads = '8'; unload_image = 'no'
+                     image_file = '~/.ccx-submit/ccx-mumps-amd64.tar.gz' }
+        foreach ($from in $sections['defaults'], $sections[$name]) {
+            foreach ($key in $from.Keys) { $server[$key] = $from[$key] }
+        }
+        if (-not $server['linux_dir']) { throw "${Path}: linux_dir is missing in [$name]" }
+        if ($server['linux_dir'] -notmatch '^(/|~/)') {
+            throw "${Path}: linux_dir in [$name] must start with / or ~/"
+        }
+        if ($server['threads'] -notmatch '^[1-9]\d*$') {
+            throw "${Path}: threads in [$name] must be a number"
+        }
+        if ($server['unload_image'] -notmatch '^(yes|no)$') {
+            throw "${Path}: unload_image in [$name] must be yes or no"
+        }
+        $servers += $server
+    }
+    if (-not $servers) { throw "${Path}: there is no server in it" }
+    @{ email = $sections['email']; servers = $servers }
+}
+
+# ----------------------------------------------------------------- connection
+# Everything goes through one SSH connection, so you enter a password only once.
+# It runs bash on the server, which reads commands and files from its input.
+
+function Quote([string]$Text) { "'" + $Text.Replace("'", "'\''") + "'" }
+
+function Send-Text($Session, [string]$Text) {
+    $bytes = $Utf8.GetBytes($Text.Replace("`r", ''))
+    $Session.Input.Write($bytes, 0, $bytes.Length)
+    $Session.Input.Flush()
+}
+
+# Read the output up to the marker line and return it with the exit code.
+function Receive-Result($Session, [string]$Mark, [switch]$Show) {
+    $lines = New-Object Collections.Generic.List[string]
+    while ($true) {
+        $line = $Session.Process.StandardOutput.ReadLine()
+        if ($null -eq $line) { throw 'The connection to the server was lost.' }
+        if ($line.StartsWith("$Mark ")) { break }
+        $lines.Add($line)
+        if ($Show -and $line) { Write-Host "  $line" }
+    }
+    # The marker starts on a new line, which leaves one empty line before it.
+    if ($lines.Count -and -not $lines[$lines.Count - 1]) { $lines.RemoveAt($lines.Count - 1) }
+    @{ Code = [int]$line.Substring($Mark.Length + 1); Lines = $lines.ToArray()
+       Text = $lines.ToArray() -join "`n" }
+}
+
+function Connect-Server($Server) {
+    foreach ($key in 'host', 'user', 'port') {
+        if ($Server[$key] -and $Server[$key] -notmatch '^\w[\w.@:-]*$') {
+            throw "$key in [$($Server.name)] is not valid: $($Server[$key])"
+        }
+    }
+    $target = $Server.host
+    if ($Server['user']) { $target = "$($Server['user'])@$target" }
+    $options = '-T -o ConnectTimeout=15 -o ServerAliveInterval=30'
+    if ($Server['port']) { $options += " -p $($Server['port'])" }
+
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = (Get-Command ssh -CommandType Application | Select-Object -First 1).Path
+    # The first line is thrown away, because Windows can put a byte order mark before it.
+    $start.Arguments = "$options $target `"bash -c 'read -r _; exec bash -l'`""
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.StandardOutputEncoding = $Utf8
+    $process = [Diagnostics.Process]::Start($start)
+    $session = @{ Process = $process; Input = $process.StandardInput.BaseStream }
+    $mark = 'ready-' + [Guid]::NewGuid().ToString('N')
+    try {
+        # In rootless Docker, a shell started over SSH may not know where Docker is.
+        Send-Text $session @"
+
+if [ -z "`${DOCKER_HOST:-}" ] && [ -S "/run/user/`$(id -u)/docker.sock" ] &&
+   ! docker info >/dev/null 2>&1; then
+  export DOCKER_HOST="unix:///run/user/`$(id -u)/docker.sock"
+fi </dev/null
+printf '\n%s 0\n' $mark
+
+"@
+        $null = Receive-Result $session $mark
+    } catch {
+        Disconnect-Server $session
+        throw "Could not connect to $target."
+    }
+    $session
+}
+
+function Disconnect-Server($Session) {
+    if (-not $Session) { return }
+    try { $Session.Input.Close() } catch { }
+    if (-not $Session.Process.WaitForExit(5000)) { $Session.Process.Kill() }
+}
+
+function Invoke-Remote($Session, [string]$Script, [switch]$Show) {
+    $mark = 'done-' + [Guid]::NewGuid().ToString('N')
+    Send-Text $Session "bash -c $(Quote $Script) </dev/null 2>&1; printf '\n%s %s\n' $mark `$?`n"
+    Receive-Result $Session $mark -Show:$Show
+}
+
+# Like Invoke-Remote, but stop if the command fails.
+function Assert-Remote($Session, [string]$Script, [string]$Failure) {
+    $result = Invoke-Remote $Session $Script
+    if ($result.Code -ne 0) { throw "$Failure`n$($result.Text)" }
+    $result
+}
+
+function Send-Stream($Session, [IO.Stream]$Stream, [string]$Target, [string]$Label) {
+    $size = $Stream.Length
+    $mark = 'done-' + [Guid]::NewGuid().ToString('N')
+    # The second "cat" reads what is left if writing fails, for example on a full
+    # disk. Otherwise bash would take the rest of the file for commands.
+    Send-Text $Session ("head -c $size | { cat > $(Quote $Target); code=`$?; cat > /dev/null; " +
+                        "exit `$code; }; printf '\n%s %s\n' $mark `$?`n")
+    $buffer = New-Object byte[] 262144
+    $sent = 0
+    $shown = -1
+    while (($count = $Stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        $Session.Input.Write($buffer, 0, $count)
+        $sent += $count
+        $percent = [int][Math]::Floor(100 * $sent / $size)
+        if ($Label -and $percent -ne $shown) {
+            Write-Host "`r  $Label  $percent%" -NoNewline
+            $shown = $percent
+        }
+    }
+    $Session.Input.Flush()
+    if ($Label) { Write-Host "`r  $Label  100%" }
+    $result = Receive-Result $Session $mark
+    if ($result.Code -ne 0) { throw "Could not write $Target on the server. Is the disk full?" }
+}
+
+function Send-File($Session, [string]$Path, [string]$Target) {
+    $stream = [IO.File]::OpenRead($Path)
+    try { Send-Stream $Session $stream $Target (Split-Path -Leaf $Path) } finally { $stream.Close() }
+}
+
+# For scripts: with Linux line endings, whatever Git made of them on Windows.
+function Send-Script($Session, [string]$Text, [string]$Target) {
+    $bytes = $Utf8.GetBytes($Text.Replace("`r", ''))
+    $stream = New-Object IO.MemoryStream (, $bytes)
+    Send-Stream $Session $stream "$Target.new" ''
+    $null = Assert-Remote $Session "chmod 700 $(Quote "$Target.new") && mv -f $(Quote "$Target.new") $(Quote $Target)" `
+        "Could not write $Target on the server."
+}
+
+# ---------------------------------------------------------------- server load
+
+function Get-ServerStatus($Session, $Server) {
+    $script = @'
+dir=$1 image_file=$2
+case $dir in "~/"*) dir=$HOME/${dir#"~/"} ;; esac
+case $image_file in "~/"*) image_file=$HOME/${image_file#"~/"} ;; esac
+echo "home=$HOME"
+echo "linux_dir=$dir"
+echo "image_file=$image_file"
+echo "cpus=$(getconf _NPROCESSORS_ONLN)"
+echo "load=$(cut -d' ' -f1 /proc/loadavg)"
+awk '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2}
+     END {printf "memory=%.0f GB free of %.0f GB\n", a/1048576, t/1048576}' /proc/meminfo
+[ ! -d "$dir" ] || echo "disk=$(df -Ph "$dir" | awk 'NR == 2 {print $4}') free"
+[ ! -f "$image_file" ] || echo "has_file=yes"
+if error=$(docker info 2>&1 >/dev/null); then
+  echo "docker=yes"
+  ! docker image inspect ccx-mumps >/dev/null 2>&1 || echo "has_image=yes"
+  docker ps --filter label=ccx-submit --format 'job={{.Names}}  {{.Status}}'
+  case $(docker info --format '{{.SecurityOptions}}' 2>/dev/null) in
+    *name=rootless*)
+      [ "$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null)" != no ] ||
+        echo "stops_at_logout=yes" ;;
+  esac
+else
+  echo "docker_error=$(printf %s "$error" | tail -1)"
+fi
+'@
+    $script = "set -- $(Quote $Server['linux_dir']) $(Quote $Server['image_file'])`n$script"
+    $status = @{ jobs = @() }
+    foreach ($line in (Invoke-Remote $Session $script).Lines) {
+        $key, $value = $line -split '=', 2
+        if ($key -eq 'job') { $status.jobs += $value } else { $status[$key] = $value }
+    }
+    $status
+}
+
+function Show-ServerStatus($Status) {
+    Write-Host "  CPUs       $($Status['cpus']), about $($Status['free']) free (load $($Status['load']))"
+    Write-Host "  Memory     $($Status['memory'])"
+    if ($Status['disk']) { Write-Host "  Disk       $($Status['disk'])" }
+    if ($Status.jobs) {
+        Write-Host '  CalculiX   running now:'
+        foreach ($job in $Status.jobs) { Write-Host "             $job" }
+    } else {
+        Write-Host '  CalculiX   no jobs running'
+    }
+}
+
+# Returns the number of threads, or 0 to choose another server.
+function Read-Threads($Status, [int]$Wanted, [bool]$CanSwitch, [int]$Count) {
+    $cpus = [int]$Status['cpus']
+    $free = $Status['free']
+    $suggested = [Math]::Max(1, [Math]::Min($Wanted, $free))
+    if ($Count -gt 1) { $question = "Threads per job (1-$cpus)" } else { $question = "Threads (1-$cpus)" }
+    if ($CanSwitch) { $question += ', or S for another server' }
+    while ($true) {
+        $answer = Read-Answer $question "$suggested"
+        if ($CanSwitch -and $answer -eq 's') { return 0 }
+        $threads = 0
+        if (-not [int]::TryParse($answer, [ref]$threads) -or $threads -lt 1 -or $threads -gt $cpus) {
+            continue
+        }
+        if ($threads -le [Math]::Max(1, $free) -or
+            (Read-YesNo "Only about $free CPUs are free, so everyone's jobs will slow down. Use $threads anyway?" $false)) {
+            return $threads
+        }
+    }
+}
+
+# ---------------------------------------------------------------------- decks
+
+# What the script needs to know about a file. Shared files are read only once.
+$FileFacts = @{}
+function Get-FileFacts([string]$Path) {
+    if ($FileFacts.ContainsKey($Path)) { return $FileFacts[$Path] }
+    $facts = @{ inputs = @(); step = $false; abaqus = $false; converted = $false }
+    $reads = '^(?!\*\*).*\bINPUT\s*=\s*"?([^",]+)'
+    $step = '^\*STEP\b'
+    $abaqus = '^\*(PART|INSTANCE|ASSEMBLY|PREPRINT|OUTPUT\s*,\s*(FIELD|HISTORY))\b|^\*\*.*Generated by: Abaqus'
+    $converted = 'Converted from Abaqus to CalculiX'
+    foreach ($match in Select-String -LiteralPath $Path -Pattern $reads, $step, $abaqus, $converted) {
+        switch -Regex ($match.Line) {
+            $reads     { $facts.inputs += @{ name = $Matches[1].Trim(); line = $match.LineNumber } }
+            $step      { $facts.step = $true }
+            $abaqus    { $facts.abaqus = $true }
+            $converted { $facts.converted = $true }
+        }
+    }
+    $FileFacts[$Path] = $facts
+    $facts
+}
+
+# Describe a deck, with all files it reads, also from inside those files.
+function Get-Deck([string]$Path) {
+    $folder = Split-Path -Parent $Path
+    $facts = Get-FileFacts $Path
+    $name = [IO.Path]::GetFileNameWithoutExtension($Path)
+    # CalculiX does not support spaces in the name of a deck.
+    $deck = @{ path = $Path; name = $name; job = $name -replace '[^A-Za-z0-9._-]', '_' -replace '^-', '_'
+               inputs = @(); step = $facts.step; abaqus = $facts.abaqus; converted = $facts.converted
+               problem = '' }
+    $queue = New-Object Collections.Generic.Queue[string]
+    $queue.Enqueue($Path)
+    while ($queue.Count) {
+        $current = $queue.Dequeue()
+        foreach ($entry in (Get-FileFacts $current).inputs) {
+            if ($deck.inputs -contains $entry.name) { continue }
+            $where = "$(Split-Path -Leaf $current), line $($entry.line): $($entry.name)"
+            if ($entry.name -match '\\|^/|^\w:|(^|/)\.\.(/|$)') {
+                $deck.problem = "$where must be in the deck's folder or below it, written like mesh/part.inp"
+                return $deck
+            }
+            $file = Join-Path $folder $entry.name
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                $deck.problem = "$where does not exist"
+                return $deck
+            }
+            $deck.inputs += $entry.name
+            $facts = Get-FileFacts $file
+            if ($facts.step) { $deck.step = $true }
+            if ($facts.abaqus) { $deck.abaqus = $true }
+            $queue.Enqueue($file)
+        }
+    }
+    if ($deck.converted) { $deck.abaqus = $false }
+    $deck
+}
+
+# Find the decks in a folder. $Given is the deck that you asked for, if any.
+function Find-Decks([string]$Folder, [string]$Given) {
+    $files = Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Extension -eq '.inp' } | Sort-Object Name
+    $all = @($files | ForEach-Object { Get-Deck $_.FullName })
+    $read = @($all | ForEach-Object { $_.inputs } | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Folder $_)) })
+    $decks = @()
+    $jobs = @()
+    foreach ($deck in $all) {
+        $reason = ''
+        if ($deck.path -ne $Given) {
+            if ($read -contains $deck.path) { $reason = 'part of another deck' }
+            elseif (-not $deck.step -and -not $deck.problem) { $reason = 'has no *STEP' }
+            elseif ($deck.converted -and $deck.name -like '*_ccx' -and
+                    @($all | Where-Object { "$($_.name)_ccx" -eq $deck.name }).Count) {
+                $reason = 'converted from a deck in this list'
+            }
+        }
+        if ($deck.problem) { $reason = $deck.problem }
+        if ($reason) {
+            Write-Note "  Left out: $($deck.name).inp ($reason)"
+            continue
+        }
+        while ($jobs -contains $deck.job) { $deck.job += '_2' }
+        $jobs += $deck.job
+        $decks += $deck
+    }
+    , $decks
+}
+
+# Turn "1,3-5" into numbers. Returns nothing if it is not a valid choice.
+function ConvertTo-Numbers([string]$Text, [int]$Count) {
+    if ($Text -eq 'all') { return 1..$Count }
+    $numbers = @()
+    foreach ($part in $Text -split '[,\s]+') {
+        if ($part -notmatch '^(\d{1,6})(?:-(\d{1,6}))?$') { return }
+        $first = [int]$Matches[1]
+        if ($Matches[2]) { $last = [int]$Matches[2] } else { $last = $first }
+        if ($first -lt 1 -or $last -gt $Count -or $first -gt $last) { return }
+        $numbers += $first..$last
+    }
+    $numbers | Select-Object -Unique
+}
+
+function Select-Decks([string]$Path) {
+    Write-Title 'Decks'
+    while ($true) {
+        if (-not $Path) { $Path = Read-Answer 'Deck or folder (type the path, or drag it here)' '' }
+        # What you drag can have quotes around it.
+        $Path = $Path.Trim().Trim('"')
+        $given = ''
+        $folder = ''
+        if ($Path -and (Test-Path -LiteralPath $Path)) {
+            $full = (Resolve-Path -LiteralPath $Path).ProviderPath
+            if (Test-Path -LiteralPath $full -PathType Container) {
+                $folder = $full
+            } elseif ($full -like '*.inp') {
+                $folder = Split-Path -Parent $full
+                $given = $full
+            }
+        }
+        if ($folder) {
+            $decks = Find-Decks $folder $given
+            if ($decks.Count) { break }
+            Write-Note "  There is no deck to run in $folder"
+        } elseif ($Path) {
+            Write-Note "  Not an .inp file or a folder: $Path"
+        }
+        $Path = ''
+    }
+
+    Write-Host "  $folder"
+    $width = ($decks | ForEach-Object { $_.name.Length } | Measure-Object -Maximum).Maximum + 4
+    for ($i = 0; $i -lt $decks.Count; $i++) {
+        if ($decks[$i].abaqus) { $kind = 'Abaqus' } else { $kind = 'CalculiX' }
+        Write-Host ("  {0,3}  {1}  {2}" -f ($i + 1), "$($decks[$i].name).inp".PadRight($width), $kind)
+    }
+    $numbers = @(1)
+    if ($decks.Count -gt 1) {
+        do {
+            $numbers = @(ConvertTo-Numbers (Read-Answer 'Decks to run, such as 2 or 1,3-5' 'all') $decks.Count)
+        } until ($numbers.Count)
+    }
+    , @($numbers | ForEach-Object { $decks[$_ - 1] })
+}
+
+# Mark the decks to convert.
+function Set-Conversion($Decks) {
+    $abaqus = @($Decks | Where-Object { $_.abaqus })
+    if ($Decks.Count -eq 1 -and -not $abaqus) {
+        $Decks[0].abaqus = Read-YesNo 'This looks like a CalculiX deck. Convert it from Abaqus anyway?' $false
+    } elseif ($abaqus) {
+        if ($Decks.Count -eq 1) { $question = 'This looks like an Abaqus deck. Convert it to CalculiX?' }
+        else { $question = "$($abaqus.Count) of these $($Decks.Count) look like Abaqus decks. Convert them to CalculiX?" }
+        if (-not (Read-YesNo $question $true)) { foreach ($deck in $abaqus) { $deck.abaqus = $false } }
+    }
+}
+
+function Read-Parallel([int]$Count, [int]$Threads, [int]$Free) {
+    if ($Count -eq 1) { return 1 }
+    while ($true) {
+        $answer = Read-Answer "How many at the same time (1 = one after another, $Count = all together)" '1'
+        $number = 0
+        if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $Count) { continue }
+        if ($number -eq 1 -or $number * $Threads -le $Free -or
+            (Read-YesNo "That takes $($number * $Threads) CPUs, but only about $Free are free. Do it anyway?" $false)) {
+            return $number
+        }
+    }
+}
+
+# ----------------------------------------------------------------------- main
+
+function Select-Server($Servers) {
+    if (@($Servers).Count -eq 1) { return @($Servers)[0] }
+    Write-Title 'Server'
+    $width = ($Servers | ForEach-Object { $_.name.Length } | Measure-Object -Maximum).Maximum
+    for ($i = 0; $i -lt $Servers.Count; $i++) {
+        Write-Host ("  {0}  {1}  {2}" -f ($i + 1), $Servers[$i].name.PadRight($width), $Servers[$i]['linux_dir'])
+    }
+    while ($true) {
+        $answer = Read-Answer 'Number' '1'
+        $number = 0
+        if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $Servers.Count) {
+            return $Servers[$number - 1]
+        }
+    }
+}
+
+# Make sure that the job can start and that it survives the end of this connection.
+# Returns $true if this window has to stay open until the job ends.
+function Initialize-Server($Session, $Status) {
+    if (-not $Status['disk']) {
+        if (-not (Read-YesNo "$($Status['linux_dir']) does not exist on the server. Create it?" $false)) {
+            throw 'Stopped. Check linux_dir in the settings.'
+        }
+        $null = Assert-Remote $Session "mkdir -p $(Quote $Status['linux_dir'])" 'Could not create the folder.'
+    }
+    if (-not $Status['has_image'] -and -not $Status['has_file']) {
+        $file = $Status['image_file']
+        if (-not (Read-YesNo "The Docker image is not on the server. Download it (about 70 MB) to ${file}?" $true)) {
+            throw "Stopped. Put the image at $file yourself, or change image_file in the settings."
+        }
+        Write-Host '  Downloading...'
+        $null = Assert-Remote $Session @"
+mkdir -p "`$(dirname $(Quote $file))" || exit
+if command -v curl >/dev/null; then
+  curl -fsSL --connect-timeout 20 -o $(Quote "$file.part") $ImageUrl
+else
+  wget -nv -T 20 -t 2 -O $(Quote "$file.part") $ImageUrl
+fi && mv -f $(Quote "$file.part") $(Quote $file)
+"@ "The server could not download the image. Download it on this PC from`n$ImageUrl`nand put it at $file on the server."
+    }
+    if ($Status['stops_at_logout']) {
+        Write-Note '  Docker on this server stops when you log out, and your job with it.'
+        if (Read-YesNo 'Let your programs keep running after you log out (loginctl enable-linger)?' $true) {
+            if ((Invoke-Remote $Session 'loginctl enable-linger').Code -eq 0) { return $false }
+            Write-Note '  The server does not allow this. An administrator can turn it on for you.'
+        }
+        return $true
+    }
+    $false
+}
+
+# Put ccx-submit on the server. Returns the folder it is in.
+function Send-Tools($Session, $Email, [string]$Address) {
+    $folder = (Assert-Remote $Session 'mkdir -p "$HOME/.ccx-submit/docker" && cd "$HOME/.ccx-submit" && pwd' 'Could not create ~/.ccx-submit.').Lines[-1]
+    foreach ($name in 'ccx-submit', 'docker/ccx-job') {
+        $path = Join-Path $PSScriptRoot "ccxdocker/$name"
+        if (-not (Test-Path -LiteralPath $path)) {
+            throw "$path is missing. Unpack the whole DORX zip, or in a git clone run: git submodule update --init"
+        }
+        Send-Script $Session ([IO.File]::ReadAllText($path)) "$folder/$name"
+    }
+    if ($Address -and $Email['smtp_host']) {
+        $lines = @('# Written by dorx.bat, from servers.ini')
+        foreach ($key in 'smtp_host', 'smtp_port', 'smtp_security') {
+            if ($Email[$key]) { $lines += "$($key.ToUpper())=$($Email[$key])" }
+        }
+        if ($Email['from']) { $from = $Email['from'] } else { $from = $Address }
+        $lines += "MAIL_FROM=$from", "MAIL_TO=$Address", ''
+        Send-Script $Session ($lines -join "`n") "$folder/smtp.env"
+    }
+    $folder
+}
+
+function Send-Decks($Session, $Decks, [string]$Folder) {
+    $sent = @{}
+    foreach ($deck in $Decks) {
+        $local = Split-Path -Parent $deck.path
+        if ($deck.folder) {
+            $target = "$Folder/$($deck.folder)"
+            $null = Assert-Remote $Session "mkdir $(Quote $target)" 'Could not create a folder.'
+        } else {
+            $target = $Folder
+        }
+        Send-File $Session $deck.path "$target/$($deck.job).inp"
+        foreach ($name in $deck.inputs) {
+            $null = Assert-Remote $Session "mkdir -p `"`$(dirname $(Quote "$target/$name"))`"" 'Could not create a folder.'
+            if ($sent[$name]) {
+                # Another deck uses this file too, so it is on the server already.
+                $null = Assert-Remote $Session "cp $(Quote $sent[$name]) $(Quote "$target/$name")" "Could not copy $name on the server."
+            } else {
+                Send-File $Session (Join-Path $local $name) "$target/$name"
+                $sent[$name] = "$target/$name"
+            }
+        }
+    }
+}
+
+# Convert the Abaqus decks. Returns the decks that are ready to run.
+function Convert-Decks($Session, $Decks, [string]$Submit) {
+    $ready = @()
+    $warned = @()
+    foreach ($deck in $Decks) {
+        if (-not $deck.abaqus) { $ready += $deck; continue }
+        $result = Invoke-Remote $Session "$Submit --convert $(Quote "$($deck.prefix)$($deck.job)")"
+        # With several decks, only show what needs attention.
+        $show = $Decks.Count -eq 1 -or $result.Code -ne 0
+        if ($Decks.Count -gt 1) { Write-Host "  $($deck.name)" -ForegroundColor White }
+        foreach ($line in $result.Lines) {
+            if ($line -match '^Notes \(') { break }
+            if ($show) { Write-Host "  $line" }
+        }
+        if ($result.Code -ne 0 -and $result.Code -ne 3) {
+            Write-Note "  $($deck.name) could not be converted"
+            continue
+        }
+        if (-not $show) { Write-Host '  Converted without warnings.' }
+        $deck.job += '_ccx'
+        if ($result.Code -eq 3) { $warned += $deck.name }
+        $ready += $deck
+    }
+    Write-Host '  All messages of the conversion are in *_ccx.log, next to the converted deck.'
+    if ($warned -and -not (Read-YesNo "The conversion of $($warned -join ', ') gave warnings, see above. Run anyway?" $false)) {
+        $ready = @($ready | Where-Object { $warned -notcontains $_.name })
+    }
+    , $ready
+}
+
+function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, $Email) {
+    if ($Decks.Count -eq 1) { $question = 'Email address for a message when the job ends, or N for none' }
+    else { $question = 'Email address for a message when all jobs have ended, or N for none' }
+    do {
+        $address = Read-Answer $question "$($Email['to'])"
+    } while ($address -and $address -ne 'n' -and $address -notmatch '^\S+@\S+$')
+    if ($address -eq 'n') { $address = '' }
+
+    $stayOpen = Initialize-Server $Session $Status
+    $tools = Send-Tools $Session $Email $address
+
+    Write-Title 'Upload'
+    # Several decks get a folder each: CalculiX uses the same name in every job for
+    # some files, so jobs that run at the same time must not share a folder.
+    if ($Decks.Count -eq 1) {
+        $name = $Decks[0].job
+    } else {
+        $name = (Split-Path -Leaf (Split-Path -Parent $Decks[0].path)) -replace '[^A-Za-z0-9._-]', '_' -replace '^-', '_'
+        if ($name -match '^_*$') { $name = 'jobs' }
+    }
+    foreach ($deck in $Decks) {
+        if ($Decks.Count -eq 1) { $deck.folder = ''; $deck.prefix = '' }
+        else { $deck.folder = $deck.job; $deck.prefix = "$($deck.job)/" }
+    }
+    $name += "_$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    $folder = "$($Status['linux_dir'].TrimEnd('/'))/$name"
+    $null = Assert-Remote $Session "mkdir $(Quote $folder)" 'Could not create the folder for the job.'
+    $shown = $folder
+    $windows = ''
+    if ($Server['windows_dir']) {
+        $windows = "$($Server['windows_dir'].TrimEnd('\'))\$name"
+        $shown = $windows
+        if (-not (Test-Path -LiteralPath $windows)) {
+            Write-Note "  This PC cannot see $windows.`n  The job can still run, but check linux_dir and windows_dir in the settings."
+        }
+    }
+    Send-Decks $Session $Decks $folder
+
+    $submit = "cd $(Quote $folder) && $(Quote "$tools/ccx-submit") --image-file $(Quote $Status['image_file'])"
+    if ($Server['unload_image'] -eq 'yes') { $unload = ' --unload' } else { $unload = '' }
+    $started = $false
+    try {
+        if (@($Decks | Where-Object { $_.abaqus })) {
+            Write-Title 'Convert'
+            $Decks = Convert-Decks $Session $Decks $submit
+            if (-not $Decks.Count) { throw "Stopped: there is nothing to run. The decks are in $shown" }
+        }
+
+        Write-Title 'Start'
+        $command = "$submit$unload --threads $Threads --parallel $Parallel"
+        if ($Server['memory']) { $command += " --memory $(Quote $Server['memory'])" }
+        if ($windows) { $command += " --windows-folder $(Quote $windows)" }
+        if (-not $address) {
+            $command += ' --no-email'
+        } else {
+            $command += " --to $(Quote $address)"
+            if ($Email['smtp_host']) { $command += " --config $(Quote "$tools/smtp.env")" }
+        }
+        $paths = @($Decks | ForEach-Object { "$($_.prefix)$($_.job)" })
+        $result = Invoke-Remote $Session "$command $(($paths | ForEach-Object { Quote $_ }) -join ' ')"
+        $summary = ''
+        $stop = ''
+        foreach ($line in $result.Lines) {
+            if ($line -match '^Started (.+)') { $summary = $Matches[1] }
+            if ($line -match '^  stop: +(.+)') { $stop = $Matches[1] }
+            # The advice about logging out was already given by Initialize-Server.
+            if ($line -notmatch '^(Started |  (follow|stop|list): |.*this job stops when you log out|To keep jobs running)') {
+                Write-Host "  $line"
+            }
+        }
+        if ($result.Code -ne 0 -or -not $stop) { throw "Nothing was started. The decks are in $shown" }
+        $started = $true
+    } finally {
+        if (-not $started -and $unload) {
+            try { $null = Invoke-Remote $Session "$(Quote "$tools/ccx-submit") --unload" } catch { }
+        }
+    }
+
+    if ($Decks.Count -gt 1) { $each = ' each' } else { $each = '' }
+    Write-Host "  Started $summary on $($Server.name), with $Threads thread(s)$each." -ForegroundColor Green
+    Write-Host "  Results  $shown"
+    Write-Host '  Logs     *.ccx.log, next to each deck'
+    Write-Host "  Stop     $stop   (on the server)"
+    if ($address) { Write-Host "  Email    $address" }
+
+    if ($stayOpen) {
+        Write-Note '  Keep this window open until everything has ended. Closing it stops the jobs.'
+        if ($stop -match '^kill (\d+)$') {
+            $wait = "while grep -qsa ccx-submit /proc/$($Matches[1])/cmdline; do sleep 2; done"
+        } else {
+            $wait = "$($stop -replace '^docker stop', 'docker wait'); " +
+                    "while pgrep -u `"`$(id -u)`" -f $(Quote "[.]ccx-submit/ccx-submit .*$($paths[-1])`$"); do sleep 2; done"
+        }
+        $null = Invoke-Remote $Session $wait
+        Write-Host '  Everything has ended.'
+    }
+}
+
+$session = $null
+$exitCode = 0
+Show-Splash
+try {
+    $settings = Read-Settings $Config
+    if (-not (Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue)) {
+        throw "ssh was not found. In Windows Settings, add the optional feature 'OpenSSH Client'."
+    }
+    $decks = Select-Decks $Deck
+    Set-Conversion $decks
+    $threads = 0
+    while ($threads -eq 0) {
+        $server = Select-Server $settings.servers
+        Write-Title "Connecting to $($server.name)"
+        try {
+            $session = Connect-Server $server
+        } catch {
+            Write-Note "  $($_.Exception.Message)"
+            if (Read-YesNo 'Try again?' $true) { continue }
+            throw 'Stopped.'
+        }
+        $status = Get-ServerStatus $session $server
+        $load = [double]::Parse($status['load'], [Globalization.CultureInfo]::InvariantCulture)
+        $status['free'] = [Math]::Max(0, [int]$status['cpus'] - [int][Math]::Round($load))
+        Show-ServerStatus $status
+        if (-not $status['docker']) {
+            Write-Note "  Docker does not work on this server: $($status['docker_error'])"
+            if (-not (Read-YesNo 'Choose another server?' $true)) { throw 'Stopped.' }
+        } else {
+            $threads = Read-Threads $status ([int]$server['threads']) ($settings.servers.Count -gt 1) $decks.Count
+        }
+        if ($threads -eq 0) {
+            Disconnect-Server $session
+            $session = $null
+        }
+    }
+    $parallel = Read-Parallel $decks.Count $threads $status['free']
+    Submit-Jobs $session $server $status $decks $threads $parallel $settings.email
+} catch {
+    Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
+    $exitCode = 1
+} finally {
+    Disconnect-Server $session
+}
+exit $exitCode
