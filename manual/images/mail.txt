@@ -13,11 +13,11 @@ Content-Transfer-Encoding: 7bit
 
 Job:          cantilever
 Result:       finished
-3D view:      X:\jdoe\calculix\cantilever_20261223-133608\cantilever.html
-Folder:       X:\jdoe\calculix\cantilever_20261223-133608
-On server:    /pool/jdoe/calculix/cantilever_20261223-133608
+3D view:      X:\jdoe\calculix\cantilever_20261223-161547\cantilever.html
+Folder:       X:\jdoe\calculix\cantilever_20261223-161547
+On server:    /pool/jdoe/calculix/cantilever_20261223-161547
 Machine:      bigserver
-Started:      2026-12-23 13:36:18 +0000
+Started:      2026-12-23 16:15:58 +0000
 Elapsed:      0:00:00
 Threads:      2
 Peak memory:  21.4 MB
@@ -71,14 +71,14 @@ MIME-Version: 1.0
 
 <pre>Job:          cantilever
 Result:       finished
-3D view:      <a href=3D"file:///X:/jdoe/calculix/cantilever_20261223-133608/=
-cantilever.html">X:\jdoe\calculix\cantilever_20261223-133608\cantilever.html<=
+3D view:      <a href=3D"file:///X:/jdoe/calculix/cantilever_20261223-161547/=
+cantilever.html">X:\jdoe\calculix\cantilever_20261223-161547\cantilever.html<=
 /a>
-Folder:       <a href=3D"file:///X:/jdoe/calculix/cantilever_20261223-133608"=
->X:\jdoe\calculix\cantilever_20261223-133608</a>
-On server:    /pool/jdoe/calculix/cantilever_20261223-133608
+Folder:       <a href=3D"file:///X:/jdoe/calculix/cantilever_20261223-161547"=
+>X:\jdoe\calculix\cantilever_20261223-161547</a>
+On server:    /pool/jdoe/calculix/cantilever_20261223-161547
 Machine:      bigserver
-Started:      2026-12-23 13:36:18 +0000
+Started:      2026-12-23 16:15:58 +0000
 Elapsed:      0:00:00
 Threads:      2
 Peak memory:  21.4 MB
