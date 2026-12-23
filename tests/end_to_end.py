@@ -67,8 +67,10 @@ def dorx(arguments, steps, limit=240, program=DORX / "dorx.bat"):
     # ConPTY draws a screen, so read the text from a terminal that understands it.
     screen = pyte.Screen(160, 150)
     stream = pyte.Stream(screen)
-    process = winpty.PtyProcess.spawn(["cmd.exe", "/c", str(program), *arguments],
-                                      dimensions=(150, 160))
+    # Quotes around several arguments of cmd /c get lost, so use a file for the command.
+    start = pathlib.Path(tempfile.gettempdir()) / "start.cmd"
+    start.write_text("@" + " ".join(f'"{part}"' for part in (program, *arguments)) + "\n")
+    process = winpty.PtyProcess.spawn(["cmd.exe", "/c", str(start)], dimensions=(150, 160))
 
     def read():
         try:

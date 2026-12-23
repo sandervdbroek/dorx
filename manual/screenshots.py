@@ -3,7 +3,7 @@
 usage: python screenshots.py FOLDER_WITH_DORX FOLDER_FOR_THE_SCREENSHOTS
 
 Starts DORX in a real console window, types the answers and photographs the windows.
-The server is the Ubuntu in WSL of the tests, with /pool as drive X:.
+The server is the Ubuntu in WSL of the tests. Its /pool is a shared folder of Windows, and drive X:.
 """
 import ctypes
 import ctypes.wintypes
@@ -167,16 +167,20 @@ with winreg.CreateKey(winreg.HKEY_CURRENT_USER,
                       r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as key:
     winreg.SetValueEx(key, "HideFileExt", 0, winreg.REG_DWORD, 0)
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer"
-                      rf"\MountPoints2\##wsl.localhost#{DISTRO}#pool") as key:
+                      r"\MountPoints2\##localhost#pool") as key:
     winreg.SetValueEx(key, "_LabelFromReg", 0, winreg.REG_SZ, "pool")
 
 tests = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "wslpath", (HERE.parent / "tests").as_posix()],
                        stdout=subprocess.PIPE, check=True).stdout.decode().strip()
-print(server(f"hostname bigserver; bash '{tests}/server.sh' {PASSWORD}"))
+# WSL stops when nothing from Windows runs in it, and forgets the mount.
 keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"])
+pathlib.Path(r"C:\pool").mkdir()
+subprocess.run(["net", "share", r"pool=C:\pool", "/grant:everyone,full"], check=True)
+subprocess.run(["net", "use", "X:", r"\\localhost\pool"], check=True)
+server("mkdir /pool && mount -t drvfs 'C:\\pool' /pool -o metadata,uid=1000,gid=1000")
+print(server(f"hostname bigserver; bash '{tests}/server.sh' {PASSWORD}"))
 with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as hosts:
     hosts.write("\n127.0.0.1 bigserver.example.com smallserver.example.com\n")
-subprocess.run(["net", "use", "X:", rf"\\wsl.localhost\{DISTRO}\pool"], check=True)
 
 try:
     explorer(DORX, "folder")
