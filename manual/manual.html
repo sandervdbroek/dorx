@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DORX user manual</title><link rel="stylesheet" href="manual.css"></head><body>
+
+<section class="cover">
+<pre>{{SPLASH}}</pre>
+<p class="title">DORX</p>
+<p class="subtitle">User manual, for your first CalculiX job and the ones after it</p>
+<p class="about">DOcker Runner for calculiX. You do not need to know CalculiX, Docker or Linux to start.<br>{{DATE}}</p>
+</section>
+
+<h1 class="plain">Contents</h1>
+{{CONTENTS}}
+<div class="box"><p><b>In a hurry?</b> If someone has already set up DORX for you, go straight to chapter 4 and run the example. It takes about five minutes.</p></div>
+
+<h1>What DORX does</h1>
+<p class="lead">You have a model on your Windows PC. The computing power is in a Linux server. DORX brings the model to the server, runs it there and tells you when the results are ready.</p>
+<figure>
+<svg viewBox="0 0 680 262" width="100%" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5" fill="#1b2733">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#0f8ba0"/></marker></defs>
+<rect x="4" y="22" width="190" height="128" rx="9" fill="#eef7f9" stroke="#0f8ba0"/><text x="99" y="47" text-anchor="middle" font-weight="700" font-size="14">Your Windows PC</text>
+<rect x="22" y="62" width="154" height="30" rx="5" fill="#fff" stroke="#c3ced6"/><text x="99" y="82" text-anchor="middle">your decks (.inp)</text>
+<rect x="22" y="102" width="154" height="30" rx="5" fill="#0d1b24"/><text x="99" y="122" text-anchor="middle" fill="#fff" font-weight="700">dorx.bat</text>
+<path d="M196 86H300" stroke="#0f8ba0" stroke-width="2" marker-end="url(#arrow)"/><text x="248" y="76" text-anchor="middle" font-size="11.5">SSH</text><text x="248" y="104" text-anchor="middle" font-size="11" fill="#56646f">decks go up</text>
+<rect x="304" y="22" width="372" height="128" rx="9" fill="#f4f6f8" stroke="#6b7885"/><text x="490" y="47" text-anchor="middle" font-weight="700" font-size="14">Linux server</text>
+<rect x="322" y="60" width="336" height="76" rx="7" fill="#dff1f5" stroke="#0f8ba0" stroke-dasharray="5 3"/><text x="334" y="78" font-size="11.5" fill="#0c3c4a">Docker container</text>
+<rect x="336" y="88" width="140" height="34" rx="5" fill="#fff" stroke="#c3ced6"/><text x="406" y="103" text-anchor="middle" font-weight="700">abq2ccx</text><text x="406" y="117" text-anchor="middle" font-size="10">converts Abaqus decks</text>
+<path d="M478 105H502" stroke="#0f8ba0" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="506" y="88" width="140" height="34" rx="5" fill="#fff" stroke="#c3ced6"/><text x="576" y="103" text-anchor="middle" font-weight="700">CalculiX</text><text x="576" y="117" text-anchor="middle" font-size="10">solves the model</text>
+<rect x="304" y="196" width="372" height="50" rx="9" fill="#fff" stroke="#6b7885"/><text x="490" y="217" text-anchor="middle" font-weight="700">Shared storage</text><text x="490" y="235" text-anchor="middle" font-size="11.5">/pool/jdoe/calculix on the server = X:\jdoe\calculix on your PC</text>
+<path d="M490 152V192" stroke="#0f8ba0" stroke-width="2" marker-end="url(#arrow)"/><text x="500" y="177" font-size="11" fill="#56646f">results</text>
+<path d="M300 221H99V154" stroke="#0f8ba0" stroke-width="2" fill="none" marker-end="url(#arrow)"/><text x="108" y="213" font-size="11" fill="#56646f">you open the results; an email</text><text x="108" y="237" font-size="11" fill="#56646f">tells you when they are ready</text>
+</svg>
+<figcaption>The jobs run on the server, so you can close DORX, and switch off your PC, once they have started.</figcaption>
+</figure>
+<h2>The words you will meet</h2>
+<table>
+<tr><th>Word</th><th>Meaning</th></tr>
+<tr><td><b>Deck</b> (<code>.inp</code>)</td><td>A text file with the whole model: mesh, material, loads and what to calculate. Abaqus and CalculiX both use decks, in nearly the same language.</td></tr>
+<tr><td><b>CalculiX</b>, or <b>ccx</b></td><td>A free finite element program. It reads a deck and writes displacements, stresses, temperatures and so on.</td></tr>
+<tr><td><b>abq2ccx</b></td><td>Converts an Abaqus deck to a CalculiX deck.</td></tr>
+<tr><td><b>Docker</b>, image, container</td><td>An <b>image</b> is a sealed box with a program and everything it needs. Docker runs it as a <b>container</b>. That way CalculiX works the same on every server and nobody has to install it.</td></tr>
+<tr><td><b>SSH</b></td><td>The secure connection from your PC to the server. You log in with your name and password for that server.</td></tr>
+<tr><td><b>Job</b></td><td>One deck being solved.</td></tr>
+<tr><td><b>CPU</b>, thread</td><td>A server has many CPUs (processor cores). The number of <b>threads</b> is how many of them one job uses.</td></tr>
+</table>
+
+<h1>Which Abaqus files can you use?</h1>
+<p class="lead">DORX can run most common types of analysis. CalculiX uses largely the same deck language as Abaqus, and DORX converts the parts that differ. The main exception is a deck that needs its own Fortran code.</p>
+<table>
+<tr><th>File</th><th>Can you use it?</th></tr>
+<tr><td><code>.inp</code> from Abaqus</td><td><b>Yes.</b> In Abaqus/CAE, make it with <i>Job Manager &gt; Write Input</i>.</td></tr>
+<tr><td><code>.inp</code> for CalculiX</td><td><b>Yes.</b> It runs as it is.</td></tr>
+<tr><td>Files that a deck includes</td><td><b>Yes.</b> DORX finds them and sends them along.</td></tr>
+<tr><td><code>.cae</code></td><td><b>Not directly.</b> Open it in Abaqus/CAE and write the <code>.inp</code>.</td></tr>
+<tr><td><code>.odb</code></td><td><b>No.</b> These are Abaqus results. CalculiX writes its own results, in an <code>.frd</code> file.</td></tr>
+<tr><td><code>.f</code>, <code>.for</code></td><td><b>No.</b> User subroutines (UMAT, VUMAT, UEL, DLOAD and others) do not run.</td></tr>
+</table>
+<div class="columns">
+<div class="yes"><h2>Works</h2><ul>
+<li><b>Static</b>, linear and with large deformations (NLGEOM)</li>
+<li><b>Natural frequencies</b> and linear <b>buckling</b></li>
+<li><b>Dynamics</b>: implicit, explicit, modal and steady-state</li>
+<li><b>Heat transfer</b>, and heat coupled with deformation</li>
+<li><b>Creep</b></li>
+<li>Solids, shells, beams, trusses, membranes, plane and axisymmetric models</li>
+<li>Parts, instances and assemblies</li>
+<li>Elastic, orthotropic, plastic and hyperelastic materials, thermal expansion, composite layups</li>
+<li>Contact pairs with friction, ties, couplings, MPCs, rigid bodies, springs</li>
+<li>Forces, pressure, gravity, temperature, prescribed displacements</li>
+</ul></div>
+<div class="no"><h2>Does not work</h2><ul>
+<li><b>User subroutines</b> and user elements</li>
+<li><b>General contact</b> (<code>*CONTACT</code>). Use contact pairs instead</li>
+<li><b>Riks</b> steps</li>
+<li>Explicit steps with coupled temperature</li>
+<li>Viscoelastic materials, concrete damaged plasticity</li>
+<li>Damage that grows until elements fail, XFEM cracks</li>
+<li>Acoustic, piezoelectric and Eulerian models</li>
+<li>Inertia relief, rebar layers</li>
+<li>Cohesive and gasket behavior. The elements run, but as thin solids</li>
+</ul></div>
+</div>
+<div class="box"><p><b>Not sure? Just try it.</b> DORX converts a deck before it runs and lists what it could not convert. If something was left out, it asks you before it starts the job (chapter 7). The abq2ccx documentation has the complete lists of <a href="https://github.com/sandervdbroek/abq2ccx/blob/main/docs/keyword-reference.md">keywords</a> and <a href="https://github.com/sandervdbroek/abq2ccx/blob/main/docs/element-reference.md">elements</a>.</p></div>
+<div class="box care"><p><b>Do not expect the same digits as Abaqus.</b> Some elements, and contact in particular, work differently in CalculiX. For a new kind of model, compare both programs on a small one first.</p></div>
+
+<h1>Set up DORX, once</h1>
+<h2>What you need</h2>
+<ul>
+<li>A PC with Windows 10 or 11.</li>
+<li>An account on a Linux server that has Docker. Ask your administrator for the <b>name of the server</b>, your <b>user name</b> and your <b>password</b>.</li>
+<li>A folder for your jobs that both the server and your PC can see, usually on a network drive such as <code>X:</code>.</li>
+</ul>
+<div class="step"><h2><b>1</b>Download and unpack</h2>
+<p>Download <code>dorx.zip</code> from <a href="https://github.com/sandervdbroek/dorx/releases/latest">github.com/sandervdbroek/dorx/releases/latest</a>. Right-click it, choose <i>Properties</i>, tick <i>Unblock</i> if you see it, and click <i>OK</i>. Then right-click it again and choose <i>Extract All</i>. Use a folder of your own, such as <code>Documents</code>, so that DORX can update itself there.</p>
+<figure class="shot"><img src="images/folder.png" alt="The DORX folder in File Explorer"><figcaption>The unpacked folder. You start DORX with <code>dorx.bat</code>. Keep all files together.</figcaption></figure></div>
+<div class="step"><h2><b>2</b>Fill in your settings</h2>
+<p>Copy <code>servers.ini.example</code>, name the copy <code>servers.ini</code> and open it with Notepad. If you do not see the part after the dot in file names, turn on <i>View &gt; Show &gt; File name extensions</i> in File Explorer. Lines that start with <code>;</code> are explanations.</p>
+<p>Does a colleague already use DORX? Copy their <code>servers.ini</code> and only change the user name, folders and email address.</p></div>
+<figure class="shot"><img src="images/settings.png" style="width:78%" alt="servers.ini in Notepad"><figcaption>The settings, in Notepad. Each server has its own part, which starts with a name between square brackets.</figcaption></figure>
+<table>
+<tr><th>Setting</th><th>What to fill in</th></tr>
+<tr><td><code>to</code> and <code>from</code></td><td>Your email address.</td></tr>
+<tr><td><code>smtp_host</code>, <code>smtp_port</code></td><td>The mail server of your organization. Ask your administrator.</td></tr>
+<tr><td><code>user</code></td><td>Your user name on the server.</td></tr>
+<tr><td><code>[bigserver]</code></td><td>A name of your choice. You will see it in the menu.</td></tr>
+<tr><td><code>host</code></td><td>The full name of the server.</td></tr>
+<tr><td><code>linux_dir</code> and <code>windows_dir</code></td><td>The folder for your jobs. It is <b>one folder with two names</b>: <code>linux_dir</code> is how the server sees it, such as <code>/pool/jdoe/calculix</code>, and <code>windows_dir</code> is how your PC sees it, such as <code>X:\jdoe\calculix</code>. Every time you submit, DORX makes a new folder in it with the date and time.</td></tr>
+</table>
+<p>That is all. Updates never change your <code>servers.ini</code>.</p>
+
+<h1>Your first job</h1>
+<p>The <code>example</code> folder has a small deck, <code>cantilever.inp</code>: a steel beam of 1 meter, clamped at one end, with a force of 1000 N on the other. It takes a second to solve.</p>
+<h2>What is in a deck?</h2>
+<p>You can open a deck in Notepad. Every line that starts with <code>*</code> begins a new part, and <code>**</code> is a comment. This is the example, slightly shortened:</p>
+<div class="deck">
+<pre>*NODE, NSET=NALL
+ 1,   0., 0., 0.
+ 2, 100., 0., 0.</pre><div><b>Nodes</b>: the points of the mesh, with their number and x, y and z.</div>
+<pre>*ELEMENT, TYPE=B32R, ELSET=BEAM
+1, 1, 2, 3</pre><div><b>Elements</b> between the nodes. <code>B32R</code> is a beam with 3 nodes.</div>
+<pre>*MATERIAL, NAME=STEEL
+*ELASTIC
+210000., 0.3</pre><div><b>Material</b>: Young's modulus 210000 MPa and Poisson's ratio 0.3.</div>
+<pre>*BEAM SECTION, ELSET=BEAM,
+  MATERIAL=STEEL, SECTION=RECT
+50., 50.</pre><div><b>Section</b>: connects the material to the elements, with a cross-section of 50 x 50 mm.</div>
+<pre>*BOUNDARY
+FIXED, 1, 6</pre><div><b>Supports</b>: the nodes in the set FIXED cannot move (1 to 3) or turn (4 to 6).</div>
+<pre>*STEP
+*STATIC
+*CLOAD
+TIP, 3, -1000.</pre><div>A <b>step</b> says what to calculate. Here: a static analysis with a force of 1000 N down (direction 3, minus) on the node TIP.</div>
+<pre>*NODE FILE
+U
+*EL FILE
+S
+*END STEP</pre><div><b>Output</b>: write displacements (U) and stresses (S) to the results file.</div>
+</div>
+<div class="box care"><p><b>CalculiX does not know units.</b> You choose a set that fits together and use it everywhere. Common for mechanical work: mm, N, MPa, seconds and tonnes. Steel then has a density of 7.85e-9 tonne/mm<sup>3</sup>.</p></div>
+
+<div class="step"><h2><b>1</b>Drop the deck on DORX</h2>
+<p>Drag <code>cantilever.inp</code> with the mouse and drop it on <code>dorx.bat</code>. If Windows warns you about a file from the internet, check that it is <code>dorx.bat</code> and let it run.</p>
+<p>DORX asks a few questions. Its suggestion is between square brackets: <b>press <kbd>Enter</kbd> to accept it</b>. For a yes or no question, the capital letter is the suggestion.</p>
+<figure class="shot console"><img src="images/first-1-start.png" alt="DORX starts and shows the deck"><figcaption>DORX has recognized a CalculiX deck. It does not need converting, so press <kbd>Enter</kbd> for No.</figcaption></figure></div>
+<div class="step"><h2><b>2</b>Choose a server and log in</h2>
+<p>Type the number of the server. The first time, SSH does not know the server yet: type <code>yes</code>. Then type your password. <b>Nothing appears while you type it</b>, not even dots. That is normal.</p>
+<figure class="shot console"><img src="images/first-2-new-server.png" alt="The first connection to a server"><figcaption>The first connection to a server. The question about the key comes only once.</figcaption></figure></div>
+<div class="step"><h2><b>3</b>Choose the threads and the solver</h2>
+<p>DORX shows how busy the server is. More threads make a large model faster, but a small one hardly. Leave some free CPUs for others. DORX warns you if you ask for more than are free.</p>
+<p>Then DORX asks for the <b>solver</b>, the part of CalculiX that solves the equations. Press <kbd>Enter</kbd> for MUMPS. Chapter 9 says when another one helps. The next question is whether you want the results for ParaView too, which chapter 5 explains. Press <kbd>Enter</kbd> for No.</p>
+<figure class="shot console"><img src="images/first-3-threads.png" alt="The load of the server and the number of threads"><figcaption>With several servers, you can type <kbd>S</kbd> here to try another one.</figcaption></figure></div>
+<div class="step"><h2><b>4</b>Email, and the Docker image</h2>
+<p>Press <kbd>Enter</kbd> to get an email when the job has ended. The first time on a server, DORX offers to download the Docker image with CalculiX. Press <kbd>Enter</kbd> again. This happens once, until there is a new version.</p>
+<figure class="shot console"><img src="images/first-4-image.png" alt="DORX offers to download the image"></figure></div>
+<div class="step"><h2><b>5</b>Started</h2>
+<p>The job now runs on the server. You can close the window.</p>
+<figure class="shot console"><img src="images/first-5-started.png" alt="The job has started"><figcaption>DORX shows where the results will be and how to stop the job.</figcaption></figure></div>
+
+<h1>Look at the results</h1>
+<p>You get an email when the job has ended. It says whether it finished, how long it took, how much memory it needed, which files there are and which errors there were. Click the folder to open it. If your mail program does not open links to folders, copy the path into File Explorer.</p>
+<div class="mail"><div><b>Subject:</b> {{MAIL_SUBJECT}}</div><pre>{{MAIL}}</pre></div>
+<p style="font-size:8.8pt;color:#56646f">The email about the example, slightly shortened.</p>
+<figure class="shot"><img style="width:78%" src="images/first-6-results.png" alt="The results in File Explorer"><figcaption>The folder of the job, with the date and time in its name: year, month, day, then hours, minutes and seconds. You never overwrite old results.</figcaption></figure>
+<table>
+<tr><th>File</th><th>What is in it</th></tr>
+<tr><td><code>cantilever.frd</code></td><td><b>The results</b> for pictures: displacements, stresses and so on, for the whole model.</td></tr>
+<tr><td><code>cantilever.dat</code></td><td>Results as numbers, for the nodes and elements you asked for in the deck.</td></tr>
+<tr><td><code>cantilever.ccx.log</code></td><td>Everything CalculiX said while it was running. <b>Look here first if something went wrong.</b></td></tr>
+<tr><td><code>cantilever.sta</code>, <code>.cvg</code></td><td>The progress per increment, for analyses that take many of them.</td></tr>
+<tr><td><code>cantilever.inp</code></td><td>The deck that was used.</td></tr>
+<tr><td><code>cantilever.pvd</code></td><td>The results for ParaView, if you asked for them. The numbers are in the folder <code>cantilever_paraview</code>, so keep that next to it.</td></tr>
+<tr><td><code>cantilever.12d</code></td><td>How beams and shells were turned into solids. You can ignore it.</td></tr>
+</table>
+<h2>See the results in 3D</h2>
+<p>Two free programs show the results. <b>PrePoMax</b> is the easiest to start with. <b>ParaView</b> can do more with large models, sections and animations.</p>
+<table>
+<tr><th>Program</th><th>How to open the results</th></tr>
+<tr><td><a href="https://prepomax.fs.um.si">PrePoMax</a></td><td>Download the zip, unpack it and start it. Choose <i>File &gt; Open</i> and pick the <code>.frd</code> file.</td></tr>
+<tr><td><a href="https://www.paraview.org/download/">ParaView</a></td><td>Answer <kbd>Y</kbd> when DORX asks to convert the results for ParaView. In ParaView, choose <i>File &gt; Open</i>, pick the <code>.pvd</code> file and click <i>Apply</i>. Then choose <code>S_Mises</code> in the list that says <i>Solid Color</i>. To see the bending, choose <i>Filters &gt; Alphabetical &gt; Warp By Vector</i> with <code>U</code>.</td></tr>
+</table>
+<figure><img src="images/beam.png" style="width:66%" alt="The bent beam with colors for the stress"><figcaption>The result of the example, drawn from <code>cantilever.frd</code>. The gray lines are the beam without load. The bending is drawn 60 times too large, as is common, because you would not see 3 mm on a beam of 1 meter.</figcaption></figure>
+<h2>Is the result right?</h2>
+<p>"Finished" only means that CalculiX could solve the model, not that the model is right. Always do a rough check. For this beam there is a formula:</p>
+<p style="text-align:center">deflection = F L<sup>3</sup> / (3 E I) = 1000 &times; 1000<sup>3</sup> / (3 &times; 210000 &times; 520833) = <b>3.05 mm</b></p>
+<p>The last line of <code>cantilever.dat</code> gives the movement of the tip in x, y and z:</p>
+<pre>        11 -1.804112E-14  1.289232E-11 -2.982004E+00</pre>
+<p>So the tip moves 2.98 mm down. That is 2% less than the formula, because the mesh has only five elements.</p>
+<div class="nobreak"><p>For your own models, check at least this:</p>
+<ul><li>Do the displacements have a believable size and direction?</li><li>Do the supports hold what they should, and does the model bend the way you expect?</li><li>Are there warnings (<code>*WARNING</code>) in the <code>.ccx.log</code> file?</li><li>Does a finer mesh give nearly the same answer?</li></ul></div>
+
+<h1>Several decks at once</h1>
+<p>Drop a <b>folder</b> on <code>dorx.bat</code> and DORX runs all decks in it. This is handy for variants of a design.</p>
+<figure class="shot"><img src="images/several-2-list.png" alt="The list of decks"><figcaption>DORX lists the decks, and says which files it leaves out and why.</figcaption></figure>
+<ul>
+<li>Press <kbd>Enter</kbd> to run all of them, or choose: <code>2</code> is only the second, <code>1,3-5</code> is the first and the third to the fifth.</li>
+<li>Files that belong to another deck, such as a shared material, are left out of the list but are sent along.</li>
+</ul>
+<div class="step"><h2>One after another, or at the same time?</h2>
+<p>With <code>1</code> the jobs run one after another. With <code>2</code> or more, that many run together, <b>each with its own threads and its own memory</b>. DORX counts the CPUs for you, but cannot know how much memory your models need. If you are not sure, run one first and look at <i>Peak memory</i> in the email.</p>
+<figure class="shot"><img src="images/several-3-parallel.png" alt="The question how many jobs run at the same time"></figure></div>
+<div class="step"><p>All decks of a submission share one folder with the date and time, and each deck has its own subfolder in it. You get <b>one email</b> when all have ended:</p>
+<div class="mail"><div><b>Subject:</b> {{MAILS_SUBJECT}}</div><pre>{{MAILS}}</pre></div></div>
+
+<h1>Abaqus decks</h1>
+<p>DORX recognizes Abaqus decks and offers to convert them. The conversion happens on the server and does not change your own file. The new deck is called <code>bracket_ccx.inp</code>, next to a report, <code>bracket_ccx.log</code>.</p>
+<p>If everything could be converted, the job starts without further questions. If not, DORX shows what is wrong and asks what to do:</p>
+<figure class="shot"><img src="images/several-4-warning.png" alt="A warning about a load that is not converted"><figcaption>This deck puts a pressure on a surface "Top" that does not exist. Without this warning, you would get results without that load.</figcaption></figure>
+<table>
+<tr><th>If the message is about</th><th>Then</th></tr>
+<tr><td>A load, support, contact or material</td><td>Answer <b>N</b>. The model would not be the one you meant. Change the deck first.</td></tr>
+<tr><td>Something you know you can do without, such as extra output</td><td>Answer <b>Y</b>.</td></tr>
+<tr><td>"Reduced physics"</td><td>CalculiX has no such feature and solves a simpler model. Only go on if that is good enough for you.</td></tr>
+</table>
+<p>With <b>N</b>, DORX leaves out only the decks with warnings and still runs the others.</p>
+
+<h1 class="keep">Follow, stop and update</h1>
+<h2>Follow a job</h2>
+<p>Open the <code>.ccx.log</code> file in the results folder with Notepad. It grows while the job runs. Close and open it again to see more. The next time you start DORX, it also shows which jobs are running on the server.</p>
+<h2>Stop a job</h2>
+<p>When DORX starts your jobs, it shows a <i>Stop</i> command. To use it, open <i>Command Prompt</i> from the Start menu and log in to the server, with your own names:</p>
+<pre>ssh jdoe@bigserver.example.com</pre>
+<p>Then type the command that DORX showed. If you no longer have it, <code>docker ps</code> lists the running jobs:</p>
+<table>
+<tr><th>Command, on the server</th><th>What it does</th></tr>
+<tr><td><code>docker ps</code></td><td>Shows the running jobs. The name is in the last column.</td></tr>
+<tr><td><code>docker stop &lt;name&gt;</code></td><td>Stops one job. If there are more decks waiting, the next one starts.</td></tr>
+<tr><td><code>kill &lt;number&gt;</code></td><td>Stops all jobs of one submission, also the ones that have not started. DORX shows the number.</td></tr>
+<tr><td><code>exit</code></td><td>Logs out.</td></tr>
+</table>
+<h2>Updates</h2>
+<p>DORX looks for a new version every time it starts and installs it by itself. Your <code>servers.ini</code> stays as it is. If there is a new Docker image with CalculiX, DORX asks whether the server may download it. Jobs that are running are not affected.</p>
+
+<h1>When something goes wrong</h1>
+<h2>DORX cannot start the job</h2>
+<table>
+<tr><th>What you see</th><th>What to do</th></tr>
+<tr><td>There are no settings yet</td><td>Make <code>servers.ini</code>, as in chapter 3. Check that it is not called <code>servers.ini.txt</code> or <code>servers.ini.example</code>.</td></tr>
+<tr><td>ssh was not found</td><td>In Windows <i>Settings</i>, search for <i>Optional features</i> and add <i>OpenSSH Client</i>.</td></tr>
+<tr><td>Permission denied, please try again</td><td>The password or the user name is wrong. Check <code>user</code> in <code>servers.ini</code>.</td></tr>
+<tr><td>Could not connect</td><td>Check <code>host</code>. Are you on the network of your organization, or on its VPN?</td></tr>
+<tr><td>REMOTE HOST IDENTIFICATION HAS CHANGED</td><td>The server is not the one SSH remembers. It may have been reinstalled. Ask your administrator before you go on.</td></tr>
+<tr><td>Docker does not work on this server</td><td>Ask your administrator whether Docker is running and whether you are allowed to use it. Or choose another server.</td></tr>
+<tr><td>This PC cannot see X:\...</td><td><code>linux_dir</code> and <code>windows_dir</code> are not the same folder, or the network drive is not connected. The job runs, but the link in the email will not work.</td></tr>
+<tr><td>The server could not download the image</td><td>The server has no internet access. DORX shows a link: download the file on your PC and put it in the place that DORX names.</td></tr>
+<tr><td>Left out: ... does not exist</td><td>The deck includes a file that is not there. Put it in the folder of the deck, or in a folder below it.</td></tr>
+<tr><td>Left out: ... must be in the deck's folder</td><td>Copy the included file to the folder of the deck and write its name with <code>/</code>, as in <code>*INCLUDE, INPUT=mesh/part.inp</code>.</td></tr>
+<tr><td>Docker on this server stops when you log out</td><td>Press <kbd>Enter</kbd> to let DORX change that. If the server does not allow it, keep the window open until the jobs have ended.</td></tr>
+</table>
+<h2>The email says that the job failed</h2>
+<p>The email shows the errors. More is in the <code>.ccx.log</code> file: search for <code>*ERROR</code> and start with the first one.</p>
+<table>
+<tr><th>What you see</th><th>What it usually means</th></tr>
+<tr><td>nonexistent material, or a set that has not yet been defined</td><td>A name in the deck is misspelled or missing.</td></tr>
+<tr><td>out of memory</td><td>The model does not fit. Run fewer jobs at the same time, use a larger server, try the iterative solver or make the mesh coarser.</td></tr>
+<tr><td>too many cutbacks, or diverges</td><td>CalculiX found no balance. Try smaller load steps, and check the supports, the contact and the material.</td></tr>
+<tr><td>huge displacements</td><td>Often a part that is not held anywhere. Check supports, ties and contact.</td></tr>
+<tr><td>did not start</td><td>The job was stopped before its turn, or the server was restarted.</td></tr>
+</table>
+<div class="nobreak"><h2>There is no email at all</h2>
+<p>Look in your spam folder. If the job has ended, the last lines of the <code>.ccx.log</code> file say why the email could not be sent.</p>
+
+<h2>Try another solver</h2>
+<p>If a job fails or gives strange results and the model looks right, submit it again and choose another solver. If the results are the same, the problem is in the model.</p>
+<table>
+<tr><th>Solver</th><th>When</th></tr>
+<tr><td><code>mumps</code></td><td>Normally the best choice: fast, and it uses all your threads.</td></tr>
+<tr><td><code>spooles</code></td><td>The classic solver of CalculiX, for a second opinion. It should give the same results, but is slower on large models.</td></tr>
+<tr><td><code>iterative</code></td><td>Needs much less memory, and suits large, solid parts. The results are nearly the same. It is slow for thin parts and can crash on contact with friction. Frequency and buckling steps use MUMPS anyway.</td></tr>
+</table>
+<p>Your choice replaces a <code>SOLVER=</code> in the deck. That happens only in the copy on the server.</p></div>
+
+<h1>DORX on one page</h1>
+<table>
+<tr><th>I want to</th><th>Do this</th></tr>
+<tr><td>Run one deck</td><td>Drop the <code>.inp</code> file on <code>dorx.bat</code>.</td></tr>
+<tr><td>Run a folder with decks</td><td>Drop the folder on <code>dorx.bat</code>.</td></tr>
+<tr><td>Accept a suggestion</td><td>Press <kbd>Enter</kbd>.</td></tr>
+<tr><td>Choose some of the decks</td><td>Type for example <code>1,3-5</code>.</td></tr>
+<tr><td>Try another server</td><td>Type <kbd>S</kbd> when DORX asks for the threads.</td></tr>
+<tr><td>Try another solver</td><td>Type <code>spooles</code> or <code>iterative</code> when DORX asks for the solver.</td></tr>
+<tr><td>Stop DORX before it starts a job</td><td>Press <kbd>Ctrl</kbd> + <kbd>C</kbd>, or close the window.</td></tr>
+<tr><td>Not get an email</td><td>Type <kbd>N</kbd> when DORX asks for the address.</td></tr>
+<tr><td>See the results</td><td>Click the folder in the email. Open the <code>.frd</code> file in PrePoMax.</td></tr>
+<tr><td>Use ParaView</td><td>Type <kbd>Y</kbd> when DORX asks about ParaView. Open the <code>.pvd</code> file.</td></tr>
+<tr><td>Find out why a job failed</td><td>Look for <code>*ERROR</code> in the <code>.ccx.log</code> file.</td></tr>
+</table>
+<h2>All settings in servers.ini</h2>
+<table>
+<tr><th>Setting</th><th>Meaning</th></tr>
+<tr><td><code>host</code>, <code>user</code>, <code>port</code></td><td>The server, your name on it, and the port if it is not 22.</td></tr>
+<tr><td><code>linux_dir</code>, <code>windows_dir</code></td><td>The folder for your jobs, as the server and as your PC see it.</td></tr>
+<tr><td><code>threads</code></td><td>The number of threads to suggest. DORX suggests fewer if the server is busy.</td></tr>
+<tr><td><code>solver</code></td><td>The solver to suggest: <code>mumps</code>, <code>spooles</code> or <code>iterative</code>.</td></tr>
+<tr><td><code>paraview</code></td><td><code>yes</code> suggests converting the results for ParaView. Without this setting, the suggestion is no.</td></tr>
+<tr><td><code>memory</code></td><td>The most memory one job may use, such as <code>60g</code>. This does not work on every server.</td></tr>
+<tr><td><code>image_file</code></td><td>Where the Docker image is kept on the server.</td></tr>
+<tr><td><code>unload_image</code></td><td><code>yes</code> removes the image from Docker after your last job, to save disk space. DORX loads it again when needed.</td></tr>
+<tr><td><code>to</code>, <code>from</code>, <code>smtp_host</code>, <code>smtp_port</code>, <code>smtp_security</code></td><td>Where the email goes and how it is sent. These are under <code>[email]</code>.</td></tr>
+</table>
+<h2>More information</h2>
+<ul>
+<li>DORX: <a href="https://github.com/sandervdbroek/dorx">github.com/sandervdbroek/dorx</a></li>
+<li>CalculiX and its manual, with every keyword: <a href="http://www.calculix.de">calculix.de</a></li>
+<li>The CalculiX forum: <a href="https://calculix.discourse.group">calculix.discourse.group</a></li>
+</ul>
+</body></html>

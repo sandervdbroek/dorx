@@ -142,8 +142,10 @@ class Console:
 
 def wait_until_idle():
     """The number of free CPUs on the screenshots should not depend on what ran before."""
-    while float(server("cut -d' ' -f1 /proc/loadavg")) > 0.15:
-        time.sleep(3)
+    for _ in range(15):
+        time.sleep(12)  # not more often: looking also makes the server busy
+        if float(server("cut -d' ' -f1 /proc/loadavg")) < 0.3:
+            break
 
 
 def wait_for_mail(subject):

@@ -1,0 +1,44 @@
+@page { size: A4; margin: 20mm 19mm 19mm; @bottom-left { content: "DORX user manual"; font: 8pt "Helvetica Neue", Arial, sans-serif; color: #6b7885; } @bottom-right { content: counter(page); font: 8pt "Helvetica Neue", Arial, sans-serif; color: #6b7885; } }
+@page cover { margin: 0; @bottom-left { content: ""; } @bottom-right { content: ""; } }
+* { box-sizing: border-box; font-variant-ligatures: none !important; }
+html { -webkit-print-color-adjust: exact; }
+body { margin: 0; font: 10.2pt/1.5 "Helvetica Neue", Arial, sans-serif; color: #1b2733; }
+h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 4mm; color: #0c3c4a; break-before: page; break-after: avoid; }
+h1 .number { color: #0f8ba0; margin-right: 3mm; }
+h2 { font-size: 13pt; margin: 7mm 0 2mm; color: #0c3c4a; break-after: avoid; }
+p { margin: 0 0 3mm; } ul, ol { margin: 0 0 3mm; padding-left: 6mm; } li { margin-bottom: 1.2mm; }
+a { color: #0b6f82; text-decoration: none; }
+code, kbd { font: 0.9em Menlo, monospace; background: #edf2f5; padding: 0.1em 0.35em; border-radius: 3px; white-space: nowrap; }
+kbd { border: 1px solid #c3ced6; background: #fff; }
+pre { font: 8.4pt/1.45 Menlo, monospace; background: #f1f5f7; border-radius: 5px; padding: 3mm 4mm; margin: 0 0 3mm; white-space: pre; break-inside: avoid; }
+.lead { font-size: 11.6pt; color: #33475a; }
+figure { margin: 3mm 0 5mm; break-inside: avoid; }
+figure img { display: block; max-width: 100%; border-radius: 4px; }
+figure.shot img { border: 1px solid #c3ced6; }
+figcaption { font-size: 8.8pt; color: #56646f; margin-top: 1.5mm; }
+table { width: 100%; border-collapse: collapse; margin: 1mm 0 5mm; font-size: 9.4pt; line-height: 1.42; }
+th { text-align: left; color: #0c3c4a; border-bottom: 1.5px solid #0f8ba0; padding: 1.4mm 3mm 1.4mm 0; }
+td { vertical-align: top; border-bottom: 1px solid #dbe3e8; padding: 1.45mm 3mm 1.45mm 0; } tr { break-inside: avoid; }
+td:first-child { width: 31%; } td code { white-space: normal; }
+.box { border-left: 3px solid #0f8ba0; background: #eef7f9; padding: 3mm 4mm; margin: 0 0 4mm; border-radius: 0 5px 5px 0; break-inside: avoid; }
+.box.care { border-color: #d98a00; background: #fff6e5; }
+.box > :last-child { margin-bottom: 0; }
+.step { break-inside: avoid; margin-bottom: 4mm; }
+.console img { width: 83%; }
+.step h2 { margin-top: 3mm; } .step h2 b { display: inline-block; width: 7mm; height: 7mm; line-height: 7mm; border-radius: 50%; background: #0f8ba0; color: #fff; text-align: center; font-size: 10.5pt; margin-right: 2.5mm; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin: 2mm 0 4mm; }
+.columns > div { border-radius: 6px; padding: 4mm 4.5mm; break-inside: avoid; font-size: 9.5pt; }
+.columns h2 { margin: 0 0 2mm; font-size: 11.5pt; } .columns ul { padding-left: 4.5mm; margin: 0; } .columns li { margin-bottom: 0.5mm; line-height: 1.42; }
+.yes { background: #e9f6ee; } .yes h2 { color: #17683a; } .no { background: #fcefec; } .no h2 { color: #9b2f1c; }
+.cover { page: cover; height: 297mm; background: #0d1b24; color: #fff; padding: 34mm 22mm 0; position: relative; }
+.cover pre { background: none; color: #45c6dc; font-size: 15pt; line-height: 1.16; padding: 0; margin: 0 0 24mm; }
+.cover .title { font-size: 42pt; font-weight: 700; letter-spacing: 1px; margin: 0; line-height: 1.1; }
+.cover .subtitle { font-size: 17pt; color: #b9d5dd; margin: 3mm 0 0; }
+.cover .about { position: absolute; bottom: 24mm; left: 22mm; right: 60mm; color: #b9d5dd; font-size: 10.5pt; }
+.contents { list-style: none; padding: 0; margin: 0 0 8mm; } .contents li { display: flex; margin: 0; padding: 1.7mm 0; border-bottom: 1px solid #dbe3e8; }
+.contents .number { width: 9mm; color: #0f8ba0; font-weight: 600; } .contents .page { margin-left: auto; color: #56646f; }
+.mail { border: 1px solid #c3ced6; border-radius: 6px; overflow: hidden; margin: 3mm 0 2mm; break-inside: avoid; }
+.mail div { background: #edf2f5; padding: 2.5mm 4mm; font-size: 9.4pt; } .mail pre { background: #fff; margin: 0; font-size: 8pt; }
+.deck { display: grid; grid-template-columns: 62mm 1fr; font-size: 9.3pt; border: 1px solid #dbe3e8; border-radius: 6px; overflow: hidden; margin: 2mm 0 4mm; break-inside: avoid; }
+.deck pre { margin: 0; border-radius: 0; font-size: 7.9pt; padding: 1.6mm 3mm; border-bottom: 1px solid #dbe3e8; } .deck div { padding: 1.6mm 4mm; border-bottom: 1px solid #dbe3e8; }
+.nobreak { break-inside: avoid; } h1.keep { break-before: auto; margin-top: 10mm; }
