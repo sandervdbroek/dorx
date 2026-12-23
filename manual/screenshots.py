@@ -274,6 +274,36 @@ try:
     folder = next(pathlib.Path(r"X:\jdoe\calculix").glob("My_study_*"))
     explorer(folder, "several-6-results")
     (OUT / "mail.txt").write_text(server("cat /tmp/mail.txt"), encoding="utf-8")
+
+    # Three jobs that run for a long time, two at a time.
+    brackets = DORX.parent / "Brackets"
+    brackets.mkdir()
+    deck = (study / "beam.inp").read_text().replace("nlgeom=NO", "nlgeom=YES, inc=10000000").replace(
+        "*Static\n1., 1., 1e-05, 1.", "*Static, direct\n1e-05, 1.")
+    for thickness in 2, 3, 4:
+        (brackets / f"bracket_{thickness}mm.inp").write_text(deck)
+    dorx = Console(str(brackets))
+    dorx.answer("Decks to run, such as 2 or 1,3-5 [all]", "")
+    dorx.answer("Convert them to CalculiX? [Y/n]", "")
+    dorx.answer("Number [1]", "")
+    dorx.answer("password:", PASSWORD)
+    dorx.answer("Threads per job", "1")
+    dorx.answer("How many at the same time", "2")
+    dorx.answer("Solver (", "")
+    dorx.answer("Only for non-commercial work. [y/N]", "y")
+    dorx.answer("or N for none", "")
+    dorx.finish("jobs-0-started")
+    time.sleep(45)
+    dorx = Console()
+    dorx.answer("see and stop your jobs (J)? [S]", "j")
+    dorx.answer("Number [1]", "")
+    dorx.answer("password:", PASSWORD)
+    dorx.answer("or Q to close", "1", "jobs-1-list")
+    dorx.answer("or nothing (N)? [N]", "j", "jobs-2-stop")
+    dorx.answer("or Q to close", "1")
+    dorx.answer("submission of 2 jobs (S)", "s")
+    dorx.answer("or Q to close", "q")
+    dorx.finish("jobs-3-end")
 finally:
     ImageGrab.grab().save(OUT / "last-screen.png")
     keep.terminate()

@@ -45,6 +45,9 @@ windows_dir = {POOL}
 """
 
 
+START = "Submit decks (S), or see and stop your jobs (J)? [S]"
+
+
 def server(command, user="root"):
     result = subprocess.run(["wsl.exe", "-d", DISTRO, "-u", user, "-e", "bash", "-s"], input=command.encode(),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -268,6 +271,7 @@ try:
     # DORX starts with the decks in its own folder, but another one has to run.
     shutil.copy(study / "beam.inp", DORX / "not this one.inp")
     screen, code = dorx([], [
+        (START, ""),
         ("or the path of another deck or folder [all]", f'"{alone / "one.inp"}"'),
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
@@ -312,6 +316,7 @@ try:
     (DORX / "servers.ini").write_text(SETTINGS.replace("[defaults]", f"[defaults]\ndecks_dir = {alone}"))
     (alone / "one.inp").write_text(deck.replace("nlgeom=NO", "nlgeom=YES").replace("*Static", "*Static, riks"))
     screen, code = dorx([], [
+        (START, ""),
         ("or the path of another deck or folder [all]", ""),
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
@@ -338,6 +343,49 @@ try:
     check("the results are converted for ParaView", (folder / "one_ccx.pvd").exists()
           and (folder / "one_ccx_paraview" / "0001.vtu").exists())
     check("the image is removed again", image_is_removed())
+
+    # Three decks that run for a long time, two at a time. See them, stop one, and then the others.
+    long = work / "long"
+    long.mkdir()
+    for name in "long1", "long2", "long3":
+        (long / f"{name}.inp").write_text(deck.replace("nlgeom=NO", "nlgeom=YES, inc=10000000").replace(
+            "*Static\n1., 1., 1e-05, 1.", "*Static, direct\n1e-06, 1."))
+    screen, code = dorx([str(long)], [
+        ("Decks to run, such as 2 or 1,3-5 [all]", ""),
+        ("Convert them to CalculiX? [Y/n]", ""),
+        ("Threads per job", ""),
+        ("How many at the same time", "2"),
+        ("?Do it anyway? [y/N]", "y"),
+        ("Solver (mumps, spooles or iterative) [mumps]", ""),
+        ("?Only for non-commercial work. [y/N]", "n"),
+        ("or N for none", "n"),
+        ("?approximate what CalculiX does not have (A)? [N]", "y"),
+    ])
+    print(screen)
+    check("three long jobs have started", "Started 3 jobs, at most 2 at the same time" in screen and code == 0)
+    logs = "cd /pool/jdoe/my*/long_*/; tail -qn 1 long1/*.log long2/*.log long3/*.log 2>/dev/null; true"
+    server("""for i in {1..60}; do [ "$(cat /pool/jdoe/my*/long_*/*/*.sta | grep -c '^ *1 .*E-0')" -gt 9 ] && break; sleep 1; done; true""")
+    screen, code = dorx([], [
+        (START, "j"),
+        ("Enter to refresh, or Q to close", "1"),
+        ("its whole submission of 3 jobs (S), or nothing (N)? [N]", "j"),
+        ("Enter to refresh, or Q to close", ""),
+        ("Enter to refresh, or Q to close", "1"),
+        ("its whole submission of 2 jobs (S), or nothing (N)? [N]", "s"),
+        ("Enter to refresh, or Q to close", "q"),
+    ])
+    print(screen)
+    ends = server(logs)
+    print(ends)
+    check("it shows how far the jobs are", code == 0
+          and re.search(r"^    1  long1_ccx  \d+ (s|min) .*step 1, increment \d+, time \S+ +long_\S+/long1", screen, re.M)
+          and re.search(r"^    3  long3_ccx  waiting +long_\S+/long3", screen, re.M))
+    check("it shows the folder in Windows and the log", f"Folder  {POOL}\\long_" in screen
+          and "The last lines of its log:" in screen)
+    check("it stops one job, and then the others", screen.count("Stopped. The results up to now") == 2
+          and re.search(r"^       long1_ccx  STOPPED after", screen, re.M) and "No CalculiX jobs are running." in screen
+          and len(re.findall("STOPPED after", ends)) >= 2 and "finished" not in ends)
+    check("nothing runs any more, and the image is removed", not server("docker ps --quiet").strip() and image_is_removed())
 
     result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                              str(TESTS / "unit.ps1"), str(DORX / "dorx.ps1")])

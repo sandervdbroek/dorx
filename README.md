@@ -42,9 +42,9 @@ again at the next release.
 ## Run
 
 Drop a folder or a deck on `dorx.bat`. With a deck, you can also choose the other decks in its
-folder. If you double-click `dorx.bat`, it lists the decks in the DORX folder, or in `decks_dir`
-from the settings, and you can choose from those or type another path. You can close the window
-when the jobs have started.
+folder. If you double-click `dorx.bat` and press Enter, it lists the decks in the DORX folder, or
+in `decks_dir` from the settings, and you can choose from those or type another path. You can close
+the window when the jobs have started.
 
 - **Which decks.** Files without `*STEP`, files that another deck includes, and decks
   that were converted from another deck in the list are left out. DORX says which and why.
@@ -73,8 +73,11 @@ when the jobs have started.
 - **ParaView.** With `paraview = yes`, DORX also converts the results for
   [ParaView](https://www.paraview.org). Open the `.pvd` file, and keep the folder
   `*_paraview` next to it.
-- **Stopping.** The `kill` command that DORX shows stops the running jobs and cancels the
-  rest. `docker stop <name>` stops one job, after which the next one starts.
+- **Following and stopping.** Double-click `dorx.bat` and type `J` to see your jobs on a server:
+  how long they have been running, their last increment, and which ones are waiting. Type the number
+  of a job to see the end of its log, and to stop it or its whole submission. If you stop one job,
+  the next one starts. You also see jobs that were started with `ccx-submit`, and those of others,
+  which you cannot stop.
 - **Password.** You enter it once per submission, because everything uses one connection.
   With an SSH key you do not enter it at all.
 - **Link in the email.** Some mail programs, such as Outlook on the web, do not open

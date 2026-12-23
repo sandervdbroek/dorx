@@ -213,6 +213,31 @@ Check 'an image that DORX downloaded' ((Offer 'v1.9' @('')) -eq 'True' -and $scr
 Check 'the newest image asks nothing' ((Offer 'v1.10' @()) -eq 'False' -and -not $script:question)
 $newest = ''
 Check 'without a connection it asks nothing' ((Offer '' @()) -eq 'False' -and -not $script:question)
+
+# The list of jobs, and the questions about one of them.
+Check 'how long a job runs' ("$((0, 59, 60, 3599, 3600, 90061 | ForEach-Object { Format-Duration $_ }) -join ', ')" -ceq
+    '0 s, 59 s, 1 min, 59 min, 1 h 0 min, 25 h 1 min')
+$null = Invoke-Remote $session "mkdir -p '/tmp/a b/x y/one' && printf ' first\n last\n' > '/tmp/a b/x y/one/one.ccx.log'"
+$one = @{ name = 'one'; path = '/tmp/a b/x y/one/one'; folder = '/tmp/a b/x y/one'; below = 'x y/one'; state = 'running'
+          container = 'no such container'; mine = $true; queue = ''; text = '5 s' }
+function Show([hashtable]$Change, [string[]]$Answers) {
+    $script:answers = @($Answers)
+    $script:question = ''
+    $job = $one.Clone()
+    foreach ($key in $Change.Keys) { $job[$key] = $Change[$key] }
+    $text = "$(Show-Job $session @{ name = 'test'; windows_dir = 'X:\jobs\' } $job @($job, $two) 6>&1)"
+    if ($script:answers.Count) { 'too few questions' } else { $text }
+}
+$two = @{ name = 'two'; path = '/tmp/two'; folder = '/tmp'; below = ''; state = 'waiting'; mine = $true; queue = '1'; text = 'waiting' }
+$text = Show @{} @('n')
+Check 'the folder and log of a job' ($text -like '*Folder  X:\jobs\x y\one *' -and $text -like '* last*' -and $text -notlike '*Stopp*')
+Check 'the job of someone else' ((Show @{ mine = $false } @()) -like '*someone else*' -and -not $script:question)
+Check 'a job that has just ended' ((Show @{} @('y')) -like '*could not be stopped*')
+Check 'one of several jobs' ((Show @{ queue = '1' } @('x', '')) -notlike '*Stopping*' -and $script:question -like '*submission of 2 jobs (S)*')
+# Process 1 is not a submission of DORX.
+Check 'a process that is something else is left alone' ((Show @{ queue = '1' } @('s')) -like '*could not be stopped*')
+$none = Get-Jobs $session @{ linux_dir = '/tmp' }
+Check 'no jobs' ($none.Count -eq 0)
 Disconnect-Server $session
 Remove-Item -Recurse $folder
 exit $script:failed

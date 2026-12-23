@@ -1123,7 +1123,7 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
     Write-Host "  Results  $shown"
     if ($viewer) { Write-Host '  3D view  *.html, next to each deck when it has ended' }
     Write-Host '  Logs     *.ccx.log, next to each deck'
-    Write-Host "  Stop     $stop   (on the server)"
+    Write-Host "  Stop     start DORX without a deck and type J, or on the server: $stop"
     if ($address) { Write-Host "  Email    $address" }
 
     if ($stayOpen) {
@@ -1139,6 +1139,189 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
     }
 }
 
+# ------------------------------------------------------------- view and stop jobs
+
+# The jobs that run, and the other decks of their submissions.
+function Get-Jobs($Session, $Status) {
+    $script = @'
+dir=$(cd "$1" 2>/dev/null && pwd -P)
+echo "dir|$dir"
+# In rootless Docker you are user 0 inside the container, and nobody else has jobs there.
+user=$(id -u)
+case $(docker info --format '{{.SecurityOptions}}' 2>/dev/null) in *name=rootless*) user=0 ;; esac
+jobs=$(docker ps --quiet --filter label=ccx-submit) || exit
+[ -z "$jobs" ] || docker inspect --format '{{.Name}}|{{.Config.User}}|{{.State.StartedAt}}|{{index .Config.Cmd 2}}|{{range .Mounts}}{{if eq .Destination "/work"}}{{.Source}}{{end}}{{end}}' $jobs 2>/dev/null |
+while IFS='|' read -r name owner start job folder; do
+  if [ "${owner%%:*}" = "$user" ]; then owner=me; else owner=other; fi
+  progress=$(LC_ALL=C awk '$1 ~ /^[0-9]+$/ && NF >= 7 { text = sprintf("step %d, increment %d, time %g", $1, $2, $5) }
+                           END { print text }' "$folder/$job.sta" 2>/dev/null)
+  echo "running|${name#/}|$owner|$(($(date +%s) - $(date -d "$start" +%s)))|$progress|$folder/$job"
+done
+# A submission of several decks has a process that starts them in turn. Its command has all decks.
+command_of() { tr '\0' '\n' 2>/dev/null < "/proc/$1/cmdline"; }
+for pid in $(pgrep -u "$(id -u)" -f ccx-submit); do
+  parent=$(awk '/^PPid/ { print $2 }' "/proc/$pid/status" 2>/dev/null) && folder=$(readlink "/proc/$pid/cwd") || continue
+  [ "$(command_of "$pid")" != "$(command_of "$parent")" ] || continue
+  decks=()
+  while IFS= read -r deck; do
+    deck=${deck%.inp}
+    case $deck in /*) ;; *) deck=$folder/$deck ;; esac
+    [ ! -f "$deck.inp" ] || decks+=("$deck")
+  done < <(command_of "$pid")
+  [ ${#decks[@]} -gt 1 ] || continue
+  for deck in "${decks[@]}"; do
+    end=$(sed -nE 's/^ccx-job: .* ((finished|FAILED|STOPPED).* after .*)/\1/p' "$deck.ccx.log" 2>/dev/null | tail -1)
+    echo "deck|$pid|$end|$deck"
+  done
+done
+exit 0
+'@
+    $result = Assert-Remote $Session "set -- $(Quote $Status['linux_dir'])`n$script" 'Could not get the list of jobs.'
+    $top = ''
+    $running = [ordered]@{}
+    $jobs = @()
+    foreach ($line in $result.Lines) {
+        $kind, $rest = $line -split '\|', 2
+        if ($kind -eq 'dir') {
+            $top = $rest
+        } elseif ($kind -eq 'running') {
+            $container, $owner, $seconds, $progress, $path = $rest -split '\|', 5
+            if (-not $progress) { $progress = 'no increment yet' }
+            $running[$path] = @{ path = $path; state = 'running'; container = $container; mine = $owner -eq 'me'; queue = ''
+                                 text = "$(Format-Duration $seconds)  $progress" }
+        } elseif ($kind -eq 'deck') {
+            $queue, $end, $path = $rest -split '\|', 3
+            if ($running.Contains($path)) {
+                $job = $running[$path]
+                $job.queue = $queue
+                $running.Remove($path)
+            } elseif ($end) {
+                $job = @{ path = $path; state = 'ended'; mine = $true; queue = $queue; text = $end }
+            } else {
+                $job = @{ path = $path; state = 'waiting'; mine = $true; queue = $queue; text = 'waiting' }
+            }
+            $jobs += $job
+        }
+    }
+    $jobs += @($running.Values)
+    foreach ($job in $jobs) {
+        # The folder below linux_dir, if it is in there.
+        $job.name = ($job.path -split '/')[-1]
+        $job.folder = $job.path.Substring(0, $job.path.Length - $job.name.Length - 1)
+        $job.below = ''
+        if ($top -and $job.folder.StartsWith("$top/", [StringComparison]::Ordinal)) { $job.below = $job.folder.Substring($top.Length + 1) }
+    }
+    , $jobs
+}
+
+function Format-Duration([int]$Seconds) {
+    if ($Seconds -lt 60) { return "$Seconds s" }
+    $minutes = [int][Math]::Floor($Seconds / 60)
+    if ($minutes -lt 60) { return "$minutes min" }
+    "$([Math]::Floor($minutes / 60)) h $($minutes % 60) min"
+}
+
+# Show the jobs, and stop those that you choose. Returns $true to go to another server.
+function Watch-Jobs($Session, $Server, $Status, [bool]$CanSwitch) {
+    while ($true) {
+        $jobs = Get-Jobs $Session $Status
+        Write-Title "Jobs on $($Server.name), $(Get-Date -Format 'HH:mm:ss')"
+        $choices = @($jobs | Where-Object { $_.state -ne 'ended' })
+        if (-not $choices) { Write-Host '  No CalculiX jobs are running.' }
+        $question = 'Enter to refresh, '
+        if ($choices) { $question = "Number of a job to see more or stop it, $question" }
+        if ($CanSwitch) { $question += 'S for another server, ' }
+        $question += 'or Q to close'
+        if ($jobs) {
+            $names = ($jobs | ForEach-Object { $_.name.Length } | Measure-Object -Maximum).Maximum
+            $texts = ($jobs | ForEach-Object { $_.text.Length } | Measure-Object -Maximum).Maximum
+            $number = 0
+            foreach ($job in $jobs) {
+                $shown = ''
+                if ($job.state -ne 'ended') { $number++; $shown = $number }
+                if ($job.below) { $place = $job.below } else { $place = $job.folder }
+                Write-Host ('  {0,3}  {1}  {2}  {3}' -f $shown, $job.name.PadRight($names), $job.text.PadRight($texts), $place)
+            }
+        }
+        $answer = Read-Answer $question ''
+        if ($answer -eq 'q') { return $false }
+        if ($answer -eq 's' -and $CanSwitch) { return $true }
+        $number = @(ConvertTo-Numbers $answer $choices.Count)
+        if ($answer -ne 'all' -and $number.Count -eq 1) { Show-Job $Session $Server $choices[$number[0] - 1] $choices }
+    }
+}
+
+function Show-Job($Session, $Server, $Job, $Jobs) {
+    Write-Title $Job.name
+    $place = $Job.folder
+    if ($Job.below -and $Server['windows_dir']) {
+        $place = "$($Server['windows_dir'].TrimEnd('\'))\$($Job.below.Replace('/', '\'))"
+    }
+    Write-Host "  Folder  $place"
+    if ($Job.state -eq 'running') {
+        Write-Host '  The last lines of its log:'
+        $log = Invoke-Remote $Session "tail -n 12 $(Quote "$($Job.path).ccx.log")"
+        foreach ($line in $log.Lines) { Write-Host "    $line" }
+    }
+    if (-not $Job.mine) {
+        Write-Note '  This is a job of someone else, so you cannot stop it here.'
+        return
+    }
+    # The jobs of the same submission that have not ended.
+    $all = @($Jobs | Where-Object { $Job.queue -and $_.queue -eq $Job.queue })
+    $answer = 'n'
+    if ($Job.state -eq 'waiting') {
+        if (Read-YesNo "This job has not started. Stop its whole submission, $($all.Count) job(s)?" $false) { $answer = 's' }
+    } elseif ($all.Count -gt 1) {
+        do {
+            $answer = Read-Answer "Stop this job (J), its whole submission of $($all.Count) jobs (S), or nothing (N)?" 'N'
+        } while ($answer -notmatch '^[jsn]$')
+    } elseif (Read-YesNo 'Stop this job?' $false) { $answer = 'j' }
+    if ($answer -eq 'n') { return }
+
+    Write-Host '  Stopping. This can take a minute...'
+    if ($answer -eq 'j') {
+        $script = "docker stop $(Quote $Job.container) >/dev/null"
+    } else {
+        # The process stops the jobs that run, and starts no others.
+        $waits = @($all | Where-Object { $_.state -eq 'running' } | ForEach-Object { "docker wait $(Quote $_.container) >/dev/null 2>&1; " })
+        $script = "grep -qs ccx-submit /proc/$($Job.queue)/cmdline && kill $($Job.queue) || exit; $(-join $waits)exit 0"
+    }
+    if ((Invoke-Remote $Session $script).Code -eq 0) {
+        Write-Host '  Stopped. The results up to now are still in the folder.' -ForegroundColor Green
+    } else {
+        Write-Note '  It could not be stopped. Perhaps it has just ended.'
+    }
+}
+
+# Connect to the server of your choice. Returns the server and its status.
+function Open-Server($Servers, [bool]$ShowStatus) {
+    while ($true) {
+        $server = Select-Server $Servers
+        Write-Title "Connecting to $($server.name)"
+        try {
+            $script:session = Connect-Server $server
+        } catch {
+            Write-Note "  $($_.Exception.Message)"
+            if (Read-YesNo 'Try again?' $true) { continue }
+            throw 'Stopped.'
+        }
+        $status = Get-ServerStatus $script:session $server
+        $load = [double]::Parse($status['load'], [Globalization.CultureInfo]::InvariantCulture)
+        $status['free'] = [Math]::Max(0, [int]$status['cpus'] - [int][Math]::Round($load))
+        if ($ShowStatus) { Show-ServerStatus $status }
+        if ($status['docker']) { return $server, $status }
+        Write-Note "  Docker does not work on this server: $($status['docker_error'])"
+        if (-not (Read-YesNo 'Choose another server?' $true)) { throw 'Stopped.' }
+        Close-Server
+    }
+}
+
+function Close-Server {
+    Disconnect-Server $script:session
+    $script:session = $null
+}
+
 $session = $null
 $exitCode = 0
 if (-not $env:DORX_UPDATED -and (Update-Dorx)) {
@@ -1152,33 +1335,24 @@ try {
     if (-not (Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue)) {
         throw "ssh was not found. In Windows Settings, add the optional feature 'OpenSSH Client'."
     }
+    $several = $settings.servers.Count -gt 1
+    if (-not $Deck) {
+        do { $answer = Read-Answer 'Submit decks (S), or see and stop your jobs (J)?' 'S' } while ($answer -notmatch '^[sj]$')
+        if ($answer -eq 'j') {
+            do {
+                Close-Server
+                $server, $status = Open-Server $settings.servers $false
+            } while (Watch-Jobs $session $server $status $several)
+            exit 0
+        }
+    }
     $decks = Select-Decks $Deck $settings.decks_dir
     Set-Conversion $decks
     $threads = 0
     while ($threads -eq 0) {
-        $server = Select-Server $settings.servers
-        Write-Title "Connecting to $($server.name)"
-        try {
-            $session = Connect-Server $server
-        } catch {
-            Write-Note "  $($_.Exception.Message)"
-            if (Read-YesNo 'Try again?' $true) { continue }
-            throw 'Stopped.'
-        }
-        $status = Get-ServerStatus $session $server
-        $load = [double]::Parse($status['load'], [Globalization.CultureInfo]::InvariantCulture)
-        $status['free'] = [Math]::Max(0, [int]$status['cpus'] - [int][Math]::Round($load))
-        Show-ServerStatus $status
-        if (-not $status['docker']) {
-            Write-Note "  Docker does not work on this server: $($status['docker_error'])"
-            if (-not (Read-YesNo 'Choose another server?' $true)) { throw 'Stopped.' }
-        } else {
-            $threads = Read-Threads $status ([int]$server['threads']) ($settings.servers.Count -gt 1) $decks.Count
-        }
-        if ($threads -eq 0) {
-            Disconnect-Server $session
-            $session = $null
-        }
+        Close-Server
+        $server, $status = Open-Server $settings.servers $true
+        $threads = Read-Threads $status ([int]$server['threads']) $several $decks.Count
     }
     $parallel = Read-Parallel $decks.Count $threads $status['free']
     $solver = Read-Solver $server['solver']
