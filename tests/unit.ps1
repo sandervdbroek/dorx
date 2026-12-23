@@ -74,6 +74,18 @@ foreach ($case in @('all', '1 2 3 4 5'), @('2', '2'), @('1,3-5', '1 3 4 5'), @('
                   @('0', ''), @('6', ''), @('4-2', ''), @('1,x', ''), @('1-99999999', ''), @('', '')) {
     Check "choice '$($case[0])'" ("$(ConvertTo-Numbers $case[0] 5)" -eq $case[1])
 }
+$Config = Join-Path $folder 'servers.ini'
+$null = New-Item $Config
+[IO.File]::WriteAllText((Join-Path $folder 'other.html'), '<title>something else</title>')
+$place = Send-Viewer $session 'other.html' '/tmp/a b' 6>&1
+Check 'a page that is not ccxview is refused' ("$place" -like '*other.html is not the web version of ccxview*')
+$place = Send-Viewer $session 'none.html' '/tmp/a b' 6>&1
+Check 'a viewer that does not exist is reported' ("$place" -like '*none.html does not exist*')
+foreach ($text in 'ccxview 1', 'ccxview 2') {
+    [IO.File]::WriteAllText((Join-Path $folder 'viewer.html'), $text)
+    $place = @(Send-Viewer $session 'viewer.html' '/tmp/a b' 6>$null)[-1]
+    Check "the server gets $text" ((Invoke-Remote $session "cat $(Quote $place)").Text -ceq $text)
+}
 Disconnect-Server $session
 Remove-Item -Recurse $folder
 exit $script:failed

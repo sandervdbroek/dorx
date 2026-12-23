@@ -70,15 +70,15 @@
 </ul></div>
 <div class="no"><h2>Does not work</h2><ul>
 <li><b>User subroutines</b> and user elements</li>
-<li><b>General contact</b> (<code>*CONTACT</code>). Use contact pairs instead</li>
-<li><b>Riks</b> steps</li>
-<li>Explicit steps with coupled temperature</li>
+<li><b>General contact</b> (<code>*CONTACT</code>) *</li>
+<li><b>Riks</b> steps *</li>
+<li>Explicit steps with coupled temperature *</li>
 <li>Viscoelastic materials, concrete damaged plasticity</li>
 <li>Damage that grows until elements fail, XFEM cracks</li>
 <li>Acoustic, piezoelectric and Eulerian models</li>
 <li>Inertia relief, rebar layers</li>
 <li>Cohesive and gasket behavior. The elements run, but as thin solids</li>
-</ul></div>
+</ul><p style="margin:3mm 0 0">* DORX can replace these by the closest thing that CalculiX has. Chapter 7 explains when that is good enough.</p></div>
 </div>
 <div class="box"><p><b>Not sure? Just try it.</b> DORX converts a deck before it runs and lists what it could not convert. If something was left out, it asks you before it starts the job (chapter 7). The abq2ccx documentation has the complete lists of <a href="https://github.com/sandervdbroek/abq2ccx/blob/main/docs/keyword-reference.md">keywords</a> and <a href="https://github.com/sandervdbroek/abq2ccx/blob/main/docs/element-reference.md">elements</a>.</p></div>
 <div class="box care"><p><b>Do not expect the same digits as Abaqus.</b> Some elements, and contact in particular, work differently in CalculiX. For a new kind of model, compare both programs on a small one first.</p></div>
@@ -96,7 +96,7 @@
 <div class="step"><h2><b>2</b>Fill in your settings</h2>
 <p>Copy <code>servers.ini.example</code>, name the copy <code>servers.ini</code> and open it with Notepad. If you do not see the part after the dot in file names, turn on <i>View &gt; Show &gt; File name extensions</i> in File Explorer. Lines that start with <code>;</code> are explanations.</p>
 <p>Does a colleague already use DORX? Copy their <code>servers.ini</code> and only change the user name, folders and email address.</p></div>
-<figure class="shot"><img src="images/settings.png" style="width:78%" alt="servers.ini in Notepad"><figcaption>The settings, in Notepad. Each server has its own part, which starts with a name between square brackets.</figcaption></figure>
+<figure class="shot"><img src="images/settings.png" style="width:60%" alt="servers.ini in Notepad"><figcaption>The settings, in Notepad. Each server has its own part, which starts with a name between square brackets.</figcaption></figure>
 <table>
 <tr><th>Setting</th><th>What to fill in</th></tr>
 <tr><td><code>to</code> and <code>from</code></td><td>Your email address.</td></tr>
@@ -107,6 +107,10 @@
 <tr><td><code>linux_dir</code> and <code>windows_dir</code></td><td>The folder for your jobs. It is <b>one folder with two names</b>: <code>linux_dir</code> is how the server sees it, such as <code>/pool/jdoe/calculix</code>, and <code>windows_dir</code> is how your PC sees it, such as <code>X:\jdoe\calculix</code>. Every time you submit, DORX makes a new folder in it with the date and time.</td></tr>
 </table>
 <p>That is all. Updates never change your <code>servers.ini</code>.</p>
+<div class="step"><h2><b>3</b>Get the 3D viewer (recommended)</h2>
+<p>With the free viewer <b>ccxview</b>, every job also gets a page that shows the results in your browser. It is made by someone else, so you download it yourself:</p>
+<ol><li>Download <code>ccxview-web.zip</code> from <a href="https://github.com/BasemRajjoub/ccxview/releases">github.com/BasemRajjoub/ccxview/releases</a> and unpack it.</li><li>Copy <code>ccxview.html</code> to the DORX folder, next to <code>servers.ini</code>.</li><li>Add this line to <code>servers.ini</code>, under <code>[defaults]</code>: <code>viewer = ccxview.html</code></li></ol>
+<div class="box care"><p><b>Check the license first.</b> ccxview is free for personal use, small companies and non-commercial research. Others need a paid license. Its download page has the details.</p></div></div>
 
 <h1>Your first job</h1>
 <p>The <code>example</code> folder has a small deck, <code>cantilever.inp</code>: a steel beam of 1 meter, clamped at one end, with a force of 1000 N on the other. It takes a second to solve.</p>
@@ -147,7 +151,7 @@ S
 <figure class="shot console"><img src="images/first-2-new-server.png" alt="The first connection to a server"><figcaption>The first connection to a server. The question about the key comes only once.</figcaption></figure></div>
 <div class="step"><h2><b>3</b>Choose the threads and the solver</h2>
 <p>DORX shows how busy the server is. More threads make a large model faster, but a small one hardly. Leave some free CPUs for others. DORX warns you if you ask for more than are free.</p>
-<p>Then DORX asks for the <b>solver</b>, the part of CalculiX that solves the equations. Press <kbd>Enter</kbd> for MUMPS. Chapter 9 says when another one helps. The next question is whether you want the results for ParaView too, which chapter 5 explains. Press <kbd>Enter</kbd> for No.</p>
+<p>Then DORX asks for the <b>solver</b>, the part of CalculiX that solves the equations. Press <kbd>Enter</kbd> for MUMPS. Chapter 9 says when another one helps.</p>
 <figure class="shot console"><img src="images/first-3-threads.png" alt="The load of the server and the number of threads"><figcaption>With several servers, you can type <kbd>S</kbd> here to try another one.</figcaption></figure></div>
 <div class="step"><h2><b>4</b>Email, and the Docker image</h2>
 <p>Press <kbd>Enter</kbd> to get an email when the job has ended. The first time on a server, DORX offers to download the Docker image with CalculiX. Press <kbd>Enter</kbd> again. This happens once, until there is a new version.</p>
@@ -157,28 +161,37 @@ S
 <figure class="shot console"><img src="images/first-5-started.png" alt="The job has started"><figcaption>DORX shows where the results will be and how to stop the job.</figcaption></figure></div>
 
 <h1>Look at the results</h1>
-<p>You get an email when the job has ended. It says whether it finished, how long it took, how much memory it needed, which files there are and which errors there were. Click the folder to open it. If your mail program does not open links to folders, copy the path into File Explorer.</p>
+<p>You get an email when the job has ended. It says whether it finished, how long it took, how much memory it needed, which files there are and which errors there were. Click the folder to open it, or the 3D view to see the results at once. If your mail program does not open these links, copy the path into File Explorer.</p>
 <div class="mail"><div><b>Subject:</b> {{MAIL_SUBJECT}}</div><pre>{{MAIL}}</pre></div>
 <p style="font-size:8.8pt;color:#56646f">The email about the example, slightly shortened.</p>
-<figure class="shot"><img style="width:78%" src="images/first-6-results.png" alt="The results in File Explorer"><figcaption>The folder of the job, with the date and time in its name: year, month, day, then hours, minutes and seconds. You never overwrite old results.</figcaption></figure>
+<figure class="shot"><img style="width:62%" src="images/first-6-results.png" alt="The results in File Explorer"><figcaption>The folder of the job, with the date and time in its name: year, month, day, then hours, minutes and seconds. You never overwrite old results.</figcaption></figure>
 <table>
 <tr><th>File</th><th>What is in it</th></tr>
-<tr><td><code>cantilever.frd</code></td><td><b>The results</b> for pictures: displacements, stresses and so on, for the whole model.</td></tr>
+<tr><td><code>cantilever.html</code></td><td><b>The results in 3D.</b> Double-click it. It is there if you set up the viewer (chapter 3).</td></tr>
+<tr><td><code>cantilever.frd</code></td><td><b>The results</b> for other programs: displacements, stresses and so on, for the whole model.</td></tr>
 <tr><td><code>cantilever.dat</code></td><td>Results as numbers, for the nodes and elements you asked for in the deck.</td></tr>
 <tr><td><code>cantilever.ccx.log</code></td><td>Everything CalculiX said while it was running. <b>Look here first if something went wrong.</b></td></tr>
 <tr><td><code>cantilever.sta</code>, <code>.cvg</code></td><td>The progress per increment, for analyses that take many of them.</td></tr>
 <tr><td><code>cantilever.inp</code></td><td>The deck that was used.</td></tr>
-<tr><td><code>cantilever.pvd</code></td><td>The results for ParaView, if you asked for them. The numbers are in the folder <code>cantilever_paraview</code>, so keep that next to it.</td></tr>
+<tr><td><code>cantilever.pvd</code></td><td>The results for ParaView, if <code>servers.ini</code> asks for them. The numbers are in the folder <code>cantilever_paraview</code>, so keep that next to it.</td></tr>
 <tr><td><code>cantilever.12d</code></td><td>How beams and shells were turned into solids. You can ignore it.</td></tr>
 </table>
 <h2>See the results in 3D</h2>
-<p>Two free programs show the results. <b>PrePoMax</b> is the easiest to start with. <b>ParaView</b> can do more with large models, sections and animations.</p>
+<p>Double-click <code>cantilever.html</code>, or click the link in the email. Your browser shows the model with its results. Nothing has to be installed, and the results stay on your PC. The file contains everything, so you can also send it to a colleague.</p>
+<figure class="shot"><img style="width:88%" src="images/viewer.png" alt="The example in ccxview"><figcaption>The example in ccxview. The colors show how far each point moves, in mm. The bending is drawn 34 times too large, as the number after <i>Deform</i> says, because you would not see 3 mm on a beam of 1 meter.</figcaption></figure>
+<table>
+<tr><th>To</th><th>Do this</th></tr>
+<tr><td>See another result</td><td>Click the list that says <code>DISP</code>. <code>DISP</code> is the displacement and <code>STRESS</code> the stress, with <i>Mises</i> as the usual first choice.</td></tr>
+<tr><td>Turn, move and zoom</td><td>Drag with the left mouse button to turn and with the right one to move. The wheel zooms.</td></tr>
+<tr><td>Read a value</td><td>Click a point of the model. The numbers appear on the right.</td></tr>
+<tr><td>See the real shape</td><td>Click <i>1:1</i>.</td></tr>
+</table>
+<p>Results of more than 1 GB are too large for such a page. The email then says so. These free programs can also show results:</p>
 <table>
 <tr><th>Program</th><th>How to open the results</th></tr>
 <tr><td><a href="https://prepomax.fs.um.si">PrePoMax</a></td><td>Download the zip, unpack it and start it. Choose <i>File &gt; Open</i> and pick the <code>.frd</code> file.</td></tr>
-<tr><td><a href="https://www.paraview.org/download/">ParaView</a></td><td>Answer <kbd>Y</kbd> when DORX asks to convert the results for ParaView. In ParaView, choose <i>File &gt; Open</i>, pick the <code>.pvd</code> file and click <i>Apply</i>. Then choose <code>S_Mises</code> in the list that says <i>Solid Color</i>. To see the bending, choose <i>Filters &gt; Alphabetical &gt; Warp By Vector</i> with <code>U</code>.</td></tr>
+<tr><td><a href="https://www.paraview.org/download/">ParaView</a></td><td>Good for large models, sections and animations. Put <code>paraview = yes</code> in <code>servers.ini</code>. In ParaView, choose <i>File &gt; Open</i>, pick the <code>.pvd</code> file and click <i>Apply</i>. Then choose <code>S_Mises</code> in the list that says <i>Solid Color</i>. To see the bending, choose <i>Filters &gt; Alphabetical &gt; Warp By Vector</i> with <code>U</code>.</td></tr>
 </table>
-<figure><img src="images/beam.png" style="width:66%" alt="The bent beam with colors for the stress"><figcaption>The result of the example, drawn from <code>cantilever.frd</code>. The gray lines are the beam without load. The bending is drawn 60 times too large, as is common, because you would not see 3 mm on a beam of 1 meter.</figcaption></figure>
 <h2>Is the result right?</h2>
 <p>"Finished" only means that CalculiX could solve the model, not that the model is right. Always do a rough check. For this beam there is a formula:</p>
 <p style="text-align:center">deflection = F L<sup>3</sup> / (3 E I) = 1000 &times; 1000<sup>3</sup> / (3 &times; 210000 &times; 520833) = <b>3.05 mm</b></p>
@@ -209,9 +222,19 @@ S
 <tr><th>If the message is about</th><th>Then</th></tr>
 <tr><td>A load, support, contact or material</td><td>Answer <b>N</b>. The model would not be the one you meant. Change the deck first.</td></tr>
 <tr><td>Something you know you can do without, such as extra output</td><td>Answer <b>Y</b>.</td></tr>
-<tr><td>"Reduced physics"</td><td>CalculiX has no such feature and solves a simpler model. Only go on if that is good enough for you.</td></tr>
+<tr><td>"Reduced physics"</td><td>CalculiX does not have this and solves a simpler model. Answer <b>A</b> to see if there is a good replacement.</td></tr>
 </table>
 <p>With <b>N</b>, DORX leaves out only the decks with warnings and still runs the others.</p>
+<div class="nobreak"><h2>Approximate what CalculiX does not have</h2>
+<p>With <b>A</b>, DORX converts the deck again and uses the closest thing that CalculiX has. It marks each replacement with <code>[APPROX]</code> and asks again before it runs the deck. Some examples:</p>
+<table>
+<tr><th>In your deck</th><th>What CalculiX gets</th><th>Take care</th></tr>
+<tr><td>Riks step</td><td>A normal static step</td><td>It cannot follow a structure that buckles or snaps through.</td></tr>
+<tr><td>General contact</td><td>Contact pairs between the parts</td><td>A part does not touch itself. The contact force can be off where parts end flush.</td></tr>
+<tr><td>Explicit step with coupled temperature</td><td>An implicit coupled step</td><td>The heat of plastic deformation is lost.</td></tr>
+<tr><td>Incompressible material (&nu; &ge; 0.5)</td><td>&nu; = 0.475</td><td>The material is slightly compressible.</td></tr>
+</table>
+<div class="box care"><p><b>An approximation is another model than yours.</b> The job can finish without errors and still give a different answer than Abaqus. Use it for a first idea, and compare it with a test, a formula or Abaqus before you rely on it.</p></div></div>
 
 <h1>Follow, stop and update</h1>
 <h2>Follow a job</h2>
@@ -228,7 +251,7 @@ S
 <tr><td><code>exit</code></td><td>Logs out.</td></tr>
 </table>
 <h2>Updates</h2>
-<p>DORX looks for a new version every time it starts and installs it by itself. Your <code>servers.ini</code> stays as it is. If there is a new Docker image with CalculiX, DORX asks whether the server may download it. Jobs that are running are not affected.</p>
+<p>DORX looks for a new version every time it starts and installs it by itself. Your <code>servers.ini</code> stays as it is. If there is a new Docker image with CalculiX, DORX asks whether the server may download it. Jobs that are running are not affected. After that, DORX shows the older CalculiX images that are still in Docker and offers to remove them, which saves disk space. It never removes an image that a job uses, or an image of another program.</p>
 
 <h1>When something goes wrong</h1>
 <h2>DORX cannot start the job</h2>
@@ -272,16 +295,15 @@ S
 <h1>DORX on one page</h1>
 <table>
 <tr><th>I want to</th><th>Do this</th></tr>
-<tr><td>Run one deck</td><td>Drop the <code>.inp</code> file on <code>dorx.bat</code>.</td></tr>
-<tr><td>Run a folder with decks</td><td>Drop the folder on <code>dorx.bat</code>.</td></tr>
+<tr><td>Run a deck, or a folder with decks</td><td>Drop it on <code>dorx.bat</code>.</td></tr>
 <tr><td>Accept a suggestion</td><td>Press <kbd>Enter</kbd>.</td></tr>
 <tr><td>Choose some of the decks</td><td>Type for example <code>1,3-5</code>.</td></tr>
 <tr><td>Try another server</td><td>Type <kbd>S</kbd> when DORX asks for the threads.</td></tr>
 <tr><td>Try another solver</td><td>Type <code>spooles</code> or <code>iterative</code> when DORX asks for the solver.</td></tr>
 <tr><td>Stop DORX before it starts a job</td><td>Press <kbd>Ctrl</kbd> + <kbd>C</kbd>, or close the window.</td></tr>
 <tr><td>Not get an email</td><td>Type <kbd>N</kbd> when DORX asks for the address.</td></tr>
-<tr><td>See the results</td><td>Click the folder in the email. Open the <code>.frd</code> file in PrePoMax.</td></tr>
-<tr><td>Use ParaView</td><td>Type <kbd>Y</kbd> when DORX asks about ParaView. Open the <code>.pvd</code> file.</td></tr>
+<tr><td>Approximate a deck</td><td>Type <kbd>A</kbd> when DORX shows the warnings of the conversion.</td></tr>
+<tr><td>See the results</td><td>Click the 3D view in the email, or double-click the <code>.html</code> file.</td></tr>
 <tr><td>Find out why a job failed</td><td>Look for <code>*ERROR</code> in the <code>.ccx.log</code> file.</td></tr>
 </table>
 <h2>All settings in servers.ini</h2>
@@ -291,16 +313,16 @@ S
 <tr><td><code>linux_dir</code>, <code>windows_dir</code></td><td>The folder for your jobs, as the server and as your PC see it.</td></tr>
 <tr><td><code>threads</code></td><td>The number of threads to suggest. DORX suggests fewer if the server is busy.</td></tr>
 <tr><td><code>solver</code></td><td>The solver to suggest: <code>mumps</code>, <code>spooles</code> or <code>iterative</code>.</td></tr>
-<tr><td><code>paraview</code></td><td><code>yes</code> suggests converting the results for ParaView. Without this setting, the suggestion is no.</td></tr>
-<tr><td><code>memory</code></td><td>The most memory one job may use, such as <code>60g</code>. This does not work on every server.</td></tr>
+<tr><td><code>viewer</code></td><td>The place of <code>ccxview.html</code> on your PC, for a page with the results in 3D.</td></tr>
+<tr><td><code>paraview</code></td><td><code>yes</code> also converts the results for ParaView.</td></tr>
+<tr><td><code>memory</code></td><td>The most memory per job, such as <code>60g</code>. Not every server supports this.</td></tr>
 <tr><td><code>image_file</code></td><td>Where the Docker image is kept on the server.</td></tr>
 <tr><td><code>unload_image</code></td><td><code>yes</code> removes the image from Docker after your last job, to save disk space. DORX loads it again when needed.</td></tr>
 <tr><td><code>to</code>, <code>from</code>, <code>smtp_host</code>, <code>smtp_port</code>, <code>smtp_security</code></td><td>Where the email goes and how it is sent. These are under <code>[email]</code>.</td></tr>
 </table>
 <h2>More information</h2>
-<ul>
-<li>DORX: <a href="https://github.com/sandervdbroek/dorx">github.com/sandervdbroek/dorx</a></li>
-<li>CalculiX and its manual, with every keyword: <a href="http://www.calculix.de">calculix.de</a></li>
-<li>The CalculiX forum: <a href="https://calculix.discourse.group">calculix.discourse.group</a></li>
-</ul>
+<p>DORX: <a href="https://github.com/sandervdbroek/dorx">github.com/sandervdbroek/dorx</a><br>
+CalculiX and its manual, with every keyword: <a href="http://www.calculix.de">calculix.de</a><br>
+The CalculiX forum: <a href="https://calculix.discourse.group">calculix.discourse.group</a><br>
+ccxview, the 3D viewer: <a href="https://github.com/BasemRajjoub/ccxview">github.com/BasemRajjoub/ccxview</a></p>
 </body></html>

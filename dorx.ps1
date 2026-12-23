@@ -623,8 +623,6 @@ fi
         "The server could not download the image. Download it on this PC from`n$url`nand put it at $File on the server.")
 }
 
-# Make sure that the job can start and that it survives the end of this connection.
-# Returns $true if this window has to stay open until the job ends.
 # After an update: offer to remove the images from earlier versions of ccxdocker.
 function Remove-OldImages($Session) {
     $script = @'
@@ -661,6 +659,8 @@ done
     }
 }
 
+# Make sure that the job can start and that it survives the end of this connection.
+# Returns $true if this window has to stay open until the job ends.
 function Initialize-Server($Session, $Status) {
     if (-not $Status['disk']) {
         if (-not (Read-YesNo "$($Status['linux_dir']) does not exist on the server. Create it?" $false)) {
@@ -725,8 +725,13 @@ function Send-Viewer($Session, [string]$Path, [string]$Folder) {
     if (-not [IO.Path]::IsPathRooted($Path)) {
         $Path = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Config).ProviderPath) $Path
     }
-    if ($Path -notmatch '\.html?$' -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        Write-Note "  There will be no 3D view: $Path is not there, or not the web version of ccxview."
+    $problem = ''
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { $problem = 'does not exist' }
+    elseif (-not (Select-String -LiteralPath $Path -Pattern 'ccxview' -SimpleMatch -Quiet)) {
+        $problem = 'is not the web version of ccxview'
+    }
+    if ($problem) {
+        Write-Note "  There will be no 3D view: $Path $problem."
         return ''
     }
     $stream = [IO.File]::OpenRead($Path)
@@ -764,7 +769,7 @@ function Send-Decks($Session, $Decks, [string]$Folder) {
     }
 }
 
-# Convert one deck, show what needs attention, and return the exit code of abq2ccx.
+# Convert one deck and show what needs attention. Returns the result of abq2ccx.
 function Convert-Deck($Session, $Deck, [string]$Command, [bool]$ShowAll) {
     $result = Invoke-Remote $Session "$Command $(Quote "$($Deck.prefix)$($Deck.source)")"
     $show = $ShowAll -or $result.Code -ne 0
@@ -779,7 +784,7 @@ function Convert-Deck($Session, $Deck, [string]$Command, [bool]$ShowAll) {
     if ($result.Code -ne 0 -and $result.Code -ne 3) {
         Write-Note "  $($Deck.name) could not be converted"
     } elseif (-not $show) { Write-Host '  Converted without warnings.' }
-    $result.Code
+    $result
 }
 
 # Convert the Abaqus decks. Returns the decks to run.
@@ -790,7 +795,7 @@ function Convert-Decks($Session, $Decks, [string]$Submit) {
         if (-not $deck.abaqus) { $ready += $deck; continue }
         $deck.source = $deck.job
         $deck.job += '_ccx'
-        $code = Convert-Deck $Session $deck "$Submit --convert" ($Decks.Count -eq 1)
+        $code = (Convert-Deck $Session $deck "$Submit --convert" ($Decks.Count -eq 1)).Code
         if ($code -eq 0 -or $code -eq 3) { $ready += $deck }
         if ($code -eq 3) { $warned += $deck }
     }
@@ -802,11 +807,19 @@ function Convert-Decks($Session, $Decks, [string]$Submit) {
         } while ($answer -notmatch '^(y|yes|n|no|a)$')
         $run = $answer -match '^y'
         if ($answer -eq 'a') {
+            $approximated = $false
             foreach ($deck in $warned) {
-                $code = Convert-Deck $Session $deck "$Submit --convert --approximate" ($Decks.Count -eq 1)
-                if ($code -ne 0 -and $code -ne 3) { $ready = @($ready | Where-Object { $_.name -ne $deck.name }) }
+                $result = Convert-Deck $Session $deck "$Submit --convert --approximate" ($Decks.Count -eq 1)
+                if ($result.Code -ne 0 -and $result.Code -ne 3) {
+                    $ready = @($ready | Where-Object { $_.name -ne $deck.name })
+                }
+                if ($result.Text.Contains('[APPROX]')) { $approximated = $true }
             }
-            Write-Host '  What says [APPROX] is a simpler model than yours, so its results differ from Abaqus.'
+            if ($approximated) {
+                Write-Host '  What says [APPROX] is a simpler model than yours, so its results differ from Abaqus.'
+            } else {
+                Write-Host '  There is no approximation for this, so the same things are left out.'
+            }
             $run = Read-YesNo 'Run it like this?' $false
         }
         if (-not $run) {

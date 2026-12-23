@@ -132,6 +132,16 @@ def wait_for_mail(subject, limit=120):
     raise SystemExit(1)
 
 
+def image_is_removed(limit=60):
+    """The image goes after the last email, so this can take a moment."""
+    end = time.time() + limit
+    while server("docker images --all --quiet; docker ps --all --quiet").strip():
+        if time.time() > end:
+            return False
+        time.sleep(1)
+    return True
+
+
 def release(version, folder):
     """Imitate GitHub's releases of dorx and ccxdocker, with this DORX as the given version."""
     new = folder / "dorx"
@@ -250,6 +260,7 @@ try:
     version = server("cat ~jdoe/.ccx-submit/*.version").strip()
     check(f"the server knows the version of its image, {version}", re.fullmatch(r"v\d+\.\d+.*", version))
     server("echo v0.9 > ~jdoe/.ccx-submit/ccx-mumps-amd64.tar.gz.version")
+    check("the image is removed after several jobs", image_is_removed())
     # Three images that look like older ones: the current one, one with a job, and a forgotten one.
     server("""for name in ccx-mumps ccx-mumps:busy ccx-mumps:v0.8; do
                 printf 'FROM scratch\nLABEL org.opencontainers.image.title=ccx-mumps name=%s\n' $name | docker build -q -t $name -
@@ -282,9 +293,7 @@ try:
     check("it used the chosen solver",
           "iterative" in server("cat /pool/jdoe/my*/one_*/*.ccx.log").lower())
     check("the email goes to the address that was typed", "\nTo: you@example.com" in mail)
-    time.sleep(10)
-    check("the image is removed after the last job",
-          not server("docker images --all --quiet; docker ps --all --quiet").strip())
+    check("the image is removed after the last job", image_is_removed())
 
     # The image with the scripts of this version of ccxdocker, which may not be released yet.
     # A deck with a Riks step, which needs an approximation.
@@ -313,8 +322,7 @@ try:
     check("the email links to that page", re.search(r'href="file://wsl.localhost/[^"]*/one_ccx.html"', mail))
     check("the results are converted for ParaView", (folder / "one_ccx.pvd").exists()
           and (folder / "one_ccx_paraview" / "0001.vtu").exists())
-    time.sleep(10)
-    check("the image is removed again", not server("docker images --all --quiet; docker ps --all --quiet").strip())
+    check("the image is removed again", image_is_removed())
 
     result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                              str(TESTS / "unit.ps1"), str(DORX / "dorx.ps1")])
