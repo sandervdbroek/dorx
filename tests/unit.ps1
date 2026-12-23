@@ -7,6 +7,7 @@ $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [
 foreach ($function in $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
     . ([scriptblock]::Create($function.Extent.Text))
 }
+$Solvers = @{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE CHOLESKY' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 $FileFacts = @{}
 $script:failed = 0
@@ -46,6 +47,28 @@ $file = Join-Path $folder 'deck.inp'
 $deck = Get-Deck $file
 Check 'include on the next line, and one in a comment' (
     $deck.inputs.Count -eq 1 -and $deck.inputs[0] -eq 'empty.inp' -and -not $deck.problem)
+
+# The same cards as people write them, and one that only looks like a step.
+$cards = "*STATIC`r`n*Static, solver = Pardiso, Direct`r`n*HEAT TRANSFER,STEADY STATE`n*DYNAMIC, EXPLICIT`n** *STATIC`n*STATICS OF A BEAM, X`n1, 2`n*FREQUENCY , SOLVER=MUMPS`n"
+$expected = "*STATIC, SOLVER=SPOOLES`r`n*Static, SOLVER=SPOOLES, Direct`r`n*HEAT TRANSFER, SOLVER=SPOOLES,STEADY STATE`n*DYNAMIC, SOLVER=SPOOLES, EXPLICIT`n** *STATIC`n*STATICS OF A BEAM, X`n1, 2`n*FREQUENCY, SOLVER=SPOOLES`n"
+$file = Join-Path $folder 'steps.inp'
+[IO.File]::WriteAllText($file, $cards)
+$null = Invoke-Remote $session 'rm -rf "/tmp/a b"; mkdir "/tmp/a b"'
+foreach ($name in 'x.inp', 'mesh.inp') { Send-File $session $file "/tmp/a b/$name" }
+$decks = @(@{ prefix = ''; job = 'x'; abaqus = $false; inputs = @('mesh.inp') })
+$shown = Set-Solver $session $decks '/tmp/a b' 'SPOOLES' 6>&1 | Out-String
+foreach ($name in 'x.inp', 'mesh.inp') {
+    $result = Invoke-Remote $session "base64 -w0 '/tmp/a b/$name'"
+    $now = $Utf8.GetString([Convert]::FromBase64String($result.Text.Trim()))
+    Check "the solver is set in every step of $name" ($now -ceq $expected)
+    Check "the solvers that were in $name are shown" ($shown -like "*${name}: SPOOLES instead of MUMPS PARDISO*")
+}
+[IO.File]::WriteAllText($file, "*STATIC`r`n*STATIC, SOLVER=MUMPS`r`n")
+Send-File $session $file '/tmp/a b/x.inp'
+$decks[0].inputs = @()
+$null = Set-Solver $session $decks '/tmp/a b' 'MUMPS' 6>&1
+Check 'a deck that already uses MUMPS does not change' (
+    (Invoke-Remote $session "sha256sum < '/tmp/a b/x.inp'").Text.Split(' ')[0] -eq (Get-FileHash $file).Hash.ToLower())
 
 foreach ($case in @('all', '1 2 3 4 5'), @('2', '2'), @('1,3-5', '1 3 4 5'), @('3 1', '3 1'), @('2,2-3', '2 3'),
                   @('0', ''), @('6', ''), @('4-2', ''), @('1,x', ''), @('1-99999999', ''), @('', '')) {

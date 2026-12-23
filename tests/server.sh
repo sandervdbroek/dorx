@@ -12,4 +12,4 @@ mkdir -p /run/sshd
 docker info >/dev/null 2>&1 || service docker start
 for i in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
 docker info --format 'Docker {{.ServerVersion}} on {{.OperatingSystem}}, {{.Architecture}}'
-nohup python3 "$(dirname "$0")/mail_server.py" >/tmp/mail_server.log 2>&1 </dev/null &
+setsid nohup python3 "$(dirname "$0")/mail_server.py" >/tmp/mail_server.log 2>&1 </dev/null &

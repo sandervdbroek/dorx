@@ -67,9 +67,11 @@ def dorx(arguments, steps, limit=240, program=DORX / "dorx.bat"):
     # ConPTY draws a screen, so read the text from a terminal that understands it.
     screen = pyte.Screen(160, 150)
     stream = pyte.Stream(screen)
-    # Quotes around several arguments of cmd /c get lost, so use a file for the command.
+    # Quotes around several arguments of cmd /c get lost, and so does the exit code of a .bat
+    # that ends with exit /b, so use a file for the command.
     start = pathlib.Path(tempfile.gettempdir()) / "start.cmd"
-    start.write_text("@" + " ".join(f'"{part}"' for part in (program, *arguments)) + "\n")
+    start.write_text("@call " + " ".join(f'"{part}"' for part in (program, *arguments))
+                     + "\n@exit %errorlevel%\n")
     process = winpty.PtyProcess.spawn(["cmd.exe", "/c", str(start)], dimensions=(150, 160))
 
     def read():
@@ -115,7 +117,10 @@ def wait_for_mail(subject, limit=120):
         if re.search(f"^Subject: .*{subject}", mail, re.M):
             return mail
         time.sleep(2)
-    raise SystemExit(f"no mail about {subject}:\n{mail}\n{server('tail -n 5 /pool/jdoe/*/*/*.log')}")
+    print(f"no mail about {subject}:\n{mail}")
+    print(server("""docker ps --all; ps -ef | tail -n 25; cat /tmp/mail_server.log
+                    find /pool/jdoe -name '*.log' -exec tail -n 8 {} +; true"""))
+    raise SystemExit(1)
 
 
 def release(version, folder):
@@ -181,6 +186,7 @@ test_update()
 
 # Settings that do not exist yet.
 screen, code = dorx([], [])
+print(screen[-300:])
 check("missing settings are explained", "Copy servers.ini.example" in screen and code == 1)
 
 password = secrets.token_hex(8)
@@ -204,6 +210,7 @@ try:
         ("Threads per job", ""),
         ("How many at the same time", "2"),
         ("?Do it anyway? [y/N]", "y"),
+        ("Solver (mumps, spooles or iterative) [mumps]", ""),
         ("or N for none", ""),
         ("The Docker image is not on the server.", ""),
         ("gave warnings, see above. Run anyway? [y/N]", "y"),
@@ -236,6 +243,8 @@ try:
         ("Deck or folder", f'"{alone / "one.inp"}"'),
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
+        ("Solver (mumps, spooles or iterative) [mumps]", "nothing"),
+        ("Solver (mumps, spooles or iterative) [mumps]", "iter"),
         ("or N for none", "you@example.com"),
         (f"The server has Docker image v0.9. Download {version}", ""),
         ("gave warnings, see above. Run anyway? [y/N]", "y"),
@@ -246,6 +255,8 @@ try:
     check("one deck has started", "Started one_ccx on wsl" in screen and code == 0)
     check("it shows what the conversion left out", "*DAMAGE INITIATION" in screen)
     mail = wait_for_mail("one_ccx finished")
+    check("it used the chosen solver",
+          "iterative" in server("cat /pool/jdoe/my*/one_*/*.ccx.log").lower())
     check("the email goes to the address that was typed", "\nTo: you@example.com" in mail)
     time.sleep(10)
     check("the image is removed after the last job",

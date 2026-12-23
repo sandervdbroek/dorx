@@ -40,6 +40,8 @@ windows_dir = X:\jdoe\calculix
 threads = 4
 
 ; Also possible:
+; Solver to suggest: mumps (normally the best), spooles or iterative.
+; solver = spooles
 ; port = 2222
 ; Memory limit per job (does not work on every server):
 ; memory = 60g

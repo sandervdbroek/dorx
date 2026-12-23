@@ -26,7 +26,7 @@ OUT = pathlib.Path(sys.argv[2]).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 DISTRO = "Ubuntu-24.04"
 PASSWORD = "manual-only"
-COLUMNS, ROWS = 98, 36
+COLUMNS, ROWS = 98, 25
 
 
 def server(command):
@@ -150,6 +150,9 @@ def wait_for_mail(subject):
         if subject in server("cat /tmp/mail.txt 2>/dev/null || true"):
             return
         time.sleep(2)
+    print(server("""docker ps --all; ps -ef | tail -n 25; cat /tmp/mail_server.log
+                    find /pool/jdoe -type f -exec ls -l {} +
+                    find /pool/jdoe -name '*.log' -exec tail -n 8 {} +; true"""))
     raise SystemExit(f"no mail about {subject}")
 
 
@@ -203,6 +206,7 @@ try:
     dorx.answer("(yes/no/[fingerprint])?", "yes", "first-2-new-server")
     dorx.answer("password:", PASSWORD)
     dorx.answer("Threads (1-", "2", "first-3-threads")
+    dorx.answer("Solver (", "")
     dorx.answer("or N for none", "")
     dorx.answer("The Docker image is not on the server.", "", "first-4-image")
     dorx.finish("first-5-started")
@@ -223,6 +227,7 @@ try:
     dorx.answer("password:", PASSWORD)
     dorx.answer("Threads per job", "1")
     dorx.answer("How many at the same time", "2", "several-3-parallel")
+    dorx.answer("Solver (", "")
     dorx.answer("or N for none", "")
     dorx.answer("gave warnings, see above. Run anyway? [y/N]", "n", "several-4-warning")
     dorx.finish("several-5-started")

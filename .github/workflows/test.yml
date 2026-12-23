@@ -37,9 +37,10 @@ jobs:
           wsl --install Ubuntu-24.04 --no-launch
           wsl -d Ubuntu-24.04 -u root -- uname -a
       - name: Use DORX as a person would
+        shell: cmd  # PowerShell 7 would pass its modules on to the older one that DORX uses
         run: |
-          pip install --quiet pywinpty pyte
-          Expand-Archive dorx.zip .
+          pip install --quiet pywinpty pyte || exit /b 1
+          7z x dorx.zip >nul || exit /b 1
           python tests/end_to_end.py dorx
 
   release:

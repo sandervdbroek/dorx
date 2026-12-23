@@ -91,7 +91,9 @@ function Update-Dorx {
         $client = New-Object Net.WebClient
         if ($client.Proxy) { $client.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
         $client.DownloadFile("$GitHub/dorx/releases/download/$latest/dorx.zip", $zip)
-        Expand-Archive -LiteralPath $zip -DestinationPath $folder
+        # Not Expand-Archive: started from PowerShell 7, this one finds a version that fails.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $folder)
         $new = (Get-Item -LiteralPath (Join-Path $folder 'dorx')).FullName
         if ("$(Get-Content -LiteralPath (Join-Path $new 'version.txt'))".Trim() -ne $latest) {
             throw 'the download is not complete'
@@ -152,7 +154,7 @@ function Read-Settings([string]$Path) {
     }
     $emailKeys = 'to', 'from', 'smtp_host', 'smtp_port', 'smtp_security'
     $serverKeys = 'host', 'user', 'port', 'linux_dir', 'windows_dir', 'threads', 'memory',
-                  'image_file', 'unload_image'
+                  'image_file', 'unload_image', 'solver'
     $sections = [ordered]@{ email = @{}; defaults = @{} }
     $name = $null
     $number = 0
@@ -176,7 +178,7 @@ function Read-Settings([string]$Path) {
     $servers = @()
     foreach ($name in $sections.Keys) {
         if ($name -eq 'email' -or $name -eq 'defaults') { continue }
-        $server = @{ name = $name; host = $name; threads = '8'; unload_image = 'no'
+        $server = @{ name = $name; host = $name; threads = '8'; unload_image = 'no'; solver = 'mumps'
                      image_file = '~/.ccx-submit/ccx-mumps-amd64.tar.gz' }
         foreach ($from in $sections['defaults'], $sections[$name]) {
             foreach ($key in $from.Keys) { $server[$key] = $from[$key] }
@@ -190,6 +192,9 @@ function Read-Settings([string]$Path) {
         }
         if ($server['unload_image'] -notmatch '^(yes|no)$') {
             throw "${Path}: unload_image in [$name] must be yes or no"
+        }
+        if ($server['solver'] -notmatch '^(mumps|spooles|iterative)$') {
+            throw "${Path}: solver in [$name] must be mumps, spooles or iterative"
         }
         $servers += $server
     }
@@ -552,6 +557,18 @@ function Set-Conversion($Decks) {
     }
 }
 
+# The solvers in the Docker image, as CalculiX calls them.
+$Solvers = [ordered]@{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE CHOLESKY' }
+
+function Read-Solver([string]$Default) {
+    while ($true) {
+        $answer = Read-Answer 'Solver (mumps, spooles or iterative)' $Default
+        foreach ($name in $Solvers.Keys) {
+            if ($name.StartsWith($answer.ToLower())) { return $Solvers[$name] }
+        }
+    }
+}
+
 function Read-Parallel([int]$Count, [int]$Threads, [int]$Free) {
     if ($Count -eq 1) { return 1 }
     while ($true) {
@@ -719,7 +736,34 @@ function Convert-Decks($Session, $Decks, [string]$Submit) {
     , $ready
 }
 
-function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, $Email) {
+# Write the solver in the copy of the decks on the server: CalculiX has no other way to
+# choose one. A deck without SOLVER= already uses MUMPS.
+function Set-Solver($Session, $Decks, [string]$Folder, [string]$Solver) {
+    $script = @'
+cd "$1" && solver=$2 && shift 2 || exit
+steps='STATIC|DYNAMIC|FREQUENCY|BUCKLE|VISCO|HEAT *TRANSFER|MODAL *DYNAMIC|STEADY *STATE *DYNAMICS'
+steps="^\*($steps|(UN)?COUPLED *TEMPERATURE-DISPLACEMENT|GREEN|SUBSTRUCTURE *GENERATE|ELECTROMAGNETICS)"
+for file; do
+  found=$(grep -iE "$steps *(,|.?$)" "$file" | grep -ioE 'SOLVER *= *[^,[:cntrl:]]*' |
+          sed 's/.*= *//; s/ *$//' | tr a-z A-Z | sort -u | grep -vxF "$solver")
+  [ "$solver" != MUMPS ] || [ -n "$found" ] || continue
+  sed -i -E "/$steps *(,|.?$)/I { s/, *SOLVER *=[^,[:cntrl:]]*//I; s/^([^,[:cntrl:]]*[^,[:cntrl:] ]) */\1, SOLVER=$solver/ }" "$file" || exit
+  [ -z "$found" ] || echo "$file: $solver instead of" $found
+done
+exit 0
+'@
+    $files = @()
+    foreach ($deck in $Decks) {
+        $files += "$($deck.prefix)$($deck.job).inp"
+        # A converted deck has its included files in it.
+        if (-not $deck.abaqus) { $files += $deck.inputs | ForEach-Object { "$($deck.prefix)$_" } }
+    }
+    $names = ($files | ForEach-Object { Quote $_ }) -join ' '
+    $result = Assert-Remote $Session "set -- $(Quote $Folder) $(Quote $Solver) $names`n$script" 'Could not set the solver.'
+    foreach ($line in $result.Lines) { Write-Host "  $line" }
+}
+
+function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, $Email) {
     if ($Decks.Count -eq 1) { $question = 'Email address for a message when the job ends, or N for none' }
     else { $question = 'Email address for a message when all jobs have ended, or N for none' }
     do {
@@ -768,6 +812,7 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         }
 
         Write-Title 'Start'
+        Set-Solver $Session $Decks $folder $Solver
         $command = "$submit$unload --threads $Threads --parallel $Parallel"
         if ($Server['memory']) { $command += " --memory $(Quote $Server['memory'])" }
         if ($windows) { $command += " --windows-folder $(Quote $windows)" }
@@ -859,7 +904,8 @@ try {
         }
     }
     $parallel = Read-Parallel $decks.Count $threads $status['free']
-    Submit-Jobs $session $server $status $decks $threads $parallel $settings.email
+    $solver = Read-Solver $server['solver']
+    Submit-Jobs $session $server $status $decks $threads $parallel $solver $settings.email
 } catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
     $exitCode = 1
