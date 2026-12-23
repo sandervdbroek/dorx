@@ -13,7 +13,9 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 import winreg
+import zipfile
 
 import win32con
 import win32console
@@ -31,7 +33,7 @@ COLUMNS, ROWS = 102, 25
 
 
 def server(command):
-    return subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "--", "bash", "-c", command],
+    return subprocess.run(["wsl.exe", "-d", DISTRO, "-u", "root", "-e", "bash", "-s"], input=command.encode(),
                           stdout=subprocess.PIPE, check=True).stdout.decode()
 
 
@@ -159,6 +161,32 @@ def wait_for_mail(subject):
     raise SystemExit(f"no mail about {subject}")
 
 
+def release_image():
+    """Imitate a release of ccxdocker with the scripts in this repository."""
+    scripts = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "wslpath", (HERE.parent / "ccxdocker/docker").as_posix()],
+                             stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+    server(rf"""set -e; mkdir /image /web; cd /image; cp '{scripts}'/* .; sed -i 's/\r$//' *
+        curl -fsSL https://github.com/sandervdbroek/ccxdocker/releases/latest/download/ccx-mumps-amd64.tar.gz | docker load -q
+        printf 'FROM ccx-mumps:amd64\nUSER root\nCOPY * /usr/local/bin/\nRUN chmod 755 /usr/local/bin/*\nUSER 1000:1000\n' > Dockerfile
+        docker build -q -t ccx-mumps:amd64 . ; docker save ccx-mumps:amd64 | gzip -1 > /web/image
+        docker images -aq | sort -u | xargs docker rmi -f
+        cat > /web.py <<'END'
+import http.server
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.endswith("/latest"):
+            self.send_response(302)
+            self.send_header("Location", "http://127.0.0.1:8000/ccxdocker/releases/tag/v1.2")
+            self.end_headers()
+        else:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(open("/web/image", "rb").read())
+http.server.ThreadingHTTPServer(("", 8000), Handler).serve_forever()
+END
+        systemd-run --quiet --unit=web python3 /web.py""")
+
+
 # Larger letters in the console, and the classic console window.
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Console") as key:
     winreg.SetValueEx(key, "FaceName", 0, winreg.REG_SZ, "Consolas")
@@ -191,6 +219,12 @@ with open(r"C:\Windows\System32\drivers\etc\hosts", "a") as hosts:
 # The version that the manual is about.
 (DORX / "version.txt").write_text("v1.0\n")
 os.environ["DORX_UPDATED"] = "1"
+script = DORX / "dorx.ps1"
+script.write_bytes(script.read_bytes().replace(b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000"))
+urllib.request.urlretrieve("https://github.com/BasemRajjoub/ccxview/releases/download/v0.2.11/ccxview-web.zip",
+                           "ccxview-web.zip")
+with zipfile.ZipFile("ccxview-web.zip") as archive:
+    (DORX / "ccxview.html").write_bytes(archive.read("ccxview-web/ccxview.html"))
 
 try:
     explorer(DORX, "folder")
@@ -203,7 +237,9 @@ try:
     time.sleep(3)
     photograph(window, "settings")
     notepad.terminate()
-    (DORX / "servers.ini").write_text(settings.replace("smtp.example.com", "127.0.0.1"))
+    (DORX / "servers.ini").write_text(settings.replace("smtp.example.com", "127.0.0.1").replace(
+        "[defaults]\n", "[defaults]\nviewer = ccxview.html\n"))
+    release_image()
 
     # The first job: the example, a new server and no image yet.
     wait_until_idle()
@@ -214,7 +250,6 @@ try:
     dorx.answer("password:", PASSWORD)
     dorx.answer("Threads (1-", "2", "first-3-threads")
     dorx.answer("Solver (", "")
-    dorx.answer("for ParaView? [y/N]", "")
     dorx.answer("or N for none", "")
     dorx.answer("Download it (about 70 MB)? [Y/n]", "", "first-4-image")
     dorx.finish("first-5-started")
@@ -236,9 +271,8 @@ try:
     dorx.answer("Threads per job", "1")
     dorx.answer("How many at the same time", "2", "several-3-parallel")
     dorx.answer("Solver (", "")
-    dorx.answer("for ParaView? [y/N]", "")
     dorx.answer("or N for none", "")
-    dorx.answer("gave warnings, see above. Run anyway? [y/N]", "n", "several-4-warning")
+    dorx.answer("approximate what CalculiX does not have (A)? [N]", "n", "several-4-warning")
     dorx.finish("several-5-started")
     wait_for_mail("3 of 3 jobs finished")
     folder = next(pathlib.Path(r"X:\jdoe\calculix").glob("My_study_*"))

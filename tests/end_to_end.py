@@ -22,6 +22,7 @@ import winpty
 
 TESTS = pathlib.Path(__file__).resolve().parent
 DORX = pathlib.Path(sys.argv[1]).resolve()
+CCXDOCKER = TESTS.parent / "ccxdocker"
 DISTRO = "Ubuntu-24.04"
 POOL = rf"\\wsl.localhost\{DISTRO}\pool\jdoe\my jobs"
 SETTINGS = rf"""[email]
@@ -35,6 +36,8 @@ user = jdoe
 port = 2222
 threads = 1
 unload_image = yes
+viewer = my viewer.html
+paraview = yes
 
 [wsl]
 host = 127.0.0.1
@@ -44,12 +47,17 @@ windows_dir = {POOL}
 
 
 def server(command, user="root"):
-    result = subprocess.run(["wsl.exe", "-d", DISTRO, "-u", user, "--", "bash", "-c", command],
+    result = subprocess.run(["wsl.exe", "-d", DISTRO, "-u", user, "-e", "bash", "-s"], input=command.encode(),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     text = result.stdout.decode("utf-8", "replace")
     if result.returncode:
         raise SystemExit(f"server command failed: {command}\n{text}")
     return text
+
+
+def in_wsl(path):
+    return subprocess.run(["wsl.exe", "-d", DISTRO, "--", "wslpath", path.as_posix()],
+                          stdout=subprocess.PIPE, check=True).stdout.decode().strip()
 
 
 def check(what, ok):
@@ -191,12 +199,12 @@ print(screen[-300:])
 check("missing settings are explained", "Copy servers.ini.example" in screen and code == 1)
 
 password = secrets.token_hex(8)
-folder = subprocess.run(["wsl.exe", "-d", DISTRO, "--", "wslpath", TESTS.as_posix()],
-                        stdout=subprocess.PIPE, check=True).stdout.decode().strip()
-print(server(f"bash '{folder}/server.sh' {password}"))
+print(server(f"bash '{in_wsl(TESTS)}/server.sh' {password}"))
 # WSL stops when nothing from Windows runs in it.
 keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"])
 (DORX / "servers.ini").write_text(SETTINGS)
+# The parts of ccxview.html that matter here.
+(DORX / "my viewer.html").write_text("<title>ccxview</title>\n<script>\n  var Module = {\n  };\n</script>\n<script>run()</script>\n")
 work = pathlib.Path(tempfile.mkdtemp())
 study = work / "My study"
 shutil.copytree(TESTS / "My study", study)
@@ -212,14 +220,14 @@ try:
         ("How many at the same time", "2"),
         ("?Do it anyway? [y/N]", "y"),
         ("Solver (mumps, spooles or iterative) [mumps]", ""),
-        ("Also convert the results for ParaView? [y/N]", ""),
         ("or N for none", ""),
         ("Download it (about 70 MB)? [Y/n]", ""),
-        ("gave warnings, see above. Run anyway? [y/N]", "y"),
+        ("approximate what CalculiX does not have (A)? [N]", "y"),
     ])
     print(screen)
     check("the jobs have started", "Started 4 jobs, at most 2 at the same time" in screen and code == 0)
     check("Windows can see the results folder", "This PC cannot see" not in screen)
+    check("the viewer goes to the server", "my viewer.html  100%" in screen)
     check("files that are no decks are left out", screen.count("Left out:") == 4)
     mail = wait_for_mail("4 of 4 jobs finished")
     check("the email links to the folder in Windows",
@@ -242,33 +250,71 @@ try:
     version = server("cat ~jdoe/.ccx-submit/*.version").strip()
     check(f"the server knows the version of its image, {version}", re.fullmatch(r"v\d+\.\d+.*", version))
     server("echo v0.9 > ~jdoe/.ccx-submit/ccx-mumps-amd64.tar.gz.version")
+    # Three images that look like older ones: the current one, one with a job, and a forgotten one.
+    server("""for name in ccx-mumps ccx-mumps:busy ccx-mumps:v0.8; do
+                printf 'FROM scratch\nLABEL org.opencontainers.image.title=ccx-mumps name=%s\n' $name | docker build -q -t $name -
+              done
+              docker create --name busy ccx-mumps:busy /job""")
     screen, code = dorx([], [
         ("Deck or folder", f'"{alone / "one.inp"}"'),
         ("Convert it to CalculiX? [Y/n]", ""),
         ("Threads (1-", ""),
         ("Solver (mumps, spooles or iterative) [mumps]", "nothing"),
         ("Solver (mumps, spooles or iterative) [mumps]", "iter"),
-        ("Also convert the results for ParaView? [y/N]", "y"),
         ("or N for none", "you@example.com"),
         (f"The server has Docker image v0.9. Download {version}", ""),
-        ("gave warnings, see above. Run anyway? [y/N]", "y"),
+        ("Remove them to save disk space? [Y/n]", ""),
+        ("approximate what CalculiX does not have (A)? [N]", "y"),
     ])
     print(screen)
     check("the newer image is on the server",
           server("cat ~jdoe/.ccx-submit/*.version").strip() == version)
+    images = server("docker images --all --format '{{.Repository}}:{{.Tag}}'").split()
+    print(images)
+    check("it removes the older images that no job uses", "ccx-mumps:v0.8, made on" in screen
+          and "no name, made on" in screen and "A job still uses an older image" in screen
+          and "ccx-mumps:busy, made on" not in screen and "Not removed" not in screen
+          and "ccx-mumps:busy" in images and not {"ccx-mumps:v0.8", "<none>:<none>"} & set(images))
+    server("docker rm busy; docker rmi ccx-mumps:busy")
     check("one deck has started", "Started one_ccx on wsl" in screen and code == 0)
     check("it shows what the conversion left out", "*DAMAGE INITIATION" in screen)
     mail = wait_for_mail("one_ccx finished")
     check("it used the chosen solver",
           "iterative" in server("cat /pool/jdoe/my*/one_*/*.ccx.log").lower())
-    # ccxdocker v1.1 and older cannot do this.
-    check("the results are converted for ParaView, or DORX says that the image is too old",
-          list(pathlib.Path(POOL).glob("one_*/one_ccx.pvd"))
-          or "too old to convert results for ParaView" in screen)
     check("the email goes to the address that was typed", "\nTo: you@example.com" in mail)
     time.sleep(10)
     check("the image is removed after the last job",
-          not server("docker images --quiet; docker ps --all --quiet").strip())
+          not server("docker images --all --quiet; docker ps --all --quiet").strip())
+
+    # The image with the scripts of this version of ccxdocker, which may not be released yet.
+    # A deck with a Riks step, which needs an approximation.
+    server(f"""set -e; file=~jdoe/.ccx-submit/ccx-mumps-amd64.tar.gz; docker load -q -i $file; cd "$(mktemp -d)"
+               cp '{in_wsl(CCXDOCKER)}'/docker/* .; sed -i 's/\\r$//' *
+               printf 'FROM ccx-mumps:amd64\nUSER root\nCOPY * /usr/local/bin/\nRUN chmod 755 /usr/local/bin/*\nUSER 1000:1000\n' > Dockerfile
+               docker build -q -t ccx-mumps:amd64 .; docker save ccx-mumps:amd64 | gzip -1 > new; cat new > $file
+               docker images -aq | sort -u | xargs docker rmi -f; rm /tmp/mail.txt""")
+    (alone / "one.inp").write_text(deck.replace("nlgeom=NO", "nlgeom=YES").replace("*Static", "*Static, riks"))
+    screen, code = dorx([str(alone / "one.inp")], [
+        ("Convert it to CalculiX? [Y/n]", ""),
+        ("Threads (1-", ""),
+        ("Solver (mumps, spooles or iterative) [mumps]", ""),
+        ("or N for none", ""),
+        ("approximate what CalculiX does not have (A)? [N]", "a"),
+        ("Run it like this? [y/N]", "y"),
+    ])
+    print(screen)
+    check("it approximates a Riks step", "[APPROX] *STATIC, RIKS" in screen and code == 0)
+    check("the server already has the viewer", "my viewer.html  100%" not in screen)
+    mail = quopri.decodestring(wait_for_mail("one_ccx finished").encode()).decode()
+    folder = max(pathlib.Path(POOL).glob("one_*"), key=lambda path: path.name)
+    page = (folder / "one_ccx.html").read_text() if (folder / "one_ccx.html").exists() else ""
+    check("there is a page with the results", '"name": "/one_ccx.frd"' in page and "run()" in page
+          and "3D view  *.html" in screen)
+    check("the email links to that page", re.search(r'href="file://wsl.localhost/[^"]*/one_ccx.html"', mail))
+    check("the results are converted for ParaView", (folder / "one_ccx.pvd").exists()
+          and (folder / "one_ccx_paraview" / "0001.vtu").exists())
+    time.sleep(10)
+    check("the image is removed again", not server("docker images --all --quiet; docker ps --all --quiet").strip())
 
     result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                              str(TESTS / "unit.ps1"), str(DORX / "dorx.ps1")])
@@ -276,4 +322,5 @@ try:
 finally:
     keep.terminate()
     os.remove(DORX / "servers.ini")
+    os.remove(DORX / "my viewer.html")
 sys.exit(1 if check.failed else 0)

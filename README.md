@@ -31,7 +31,8 @@ Your `servers.ini` is not part of a release, so an update never changes it. With
 internet connection, DORX works with the version you have.
 
 The server downloads the newest [ccxdocker](https://github.com/sandervdbroek/ccxdocker)
-image. When there is a newer one, DORX asks whether to replace it. If the server has no
+image. When there is a newer one, DORX asks whether to replace it, and then whether to remove
+the older ones from Docker. Images that a job still uses are never removed. If the server has no
 internet connection, put `ccx-mumps-amd64.tar.gz` from the
 [ccxdocker releases](https://github.com/sandervdbroek/ccxdocker/releases/latest) there yourself,
 at `image_file`. DORX does not replace an image that you put there.
@@ -52,7 +53,17 @@ have started.
   classic CalculiX solver, or `iterative`, which needs much less memory but can crash on contact
   with friction. DORX writes your choice in the copies of the decks on the server, also when a
   deck names another solver.
-- **ParaView.** If you want, DORX also converts the results for
+- **Conversion warnings.** If CalculiX lacks something your Abaqus deck uses, DORX shows what is
+  left out. You can run the deck anyway, leave it out, or let the converter use the closest
+  equivalent, such as a plain static step for a Riks step. Each replacement is marked `[APPROX]`,
+  and DORX asks again before it runs the deck.
+- **Results in 3D.** With the setting `viewer`, each job also gets a page `*.html` that shows the
+  results in your browser, and the email links to it. The viewer is
+  [ccxview](https://github.com/BasemRajjoub/ccxview), which is not part of DORX: download
+  `ccxview-web.zip` from its [releases](https://github.com/BasemRajjoub/ccxview/releases) and put
+  `ccxview.html` next to `servers.ini`. Read its license first: it is free for personal use, small
+  companies and non-commercial research, and others need a paid license.
+- **ParaView.** With `paraview = yes`, DORX also converts the results for
   [ParaView](https://www.paraview.org). Open the `.pvd` file, and keep the folder
   `*_paraview` next to it.
 - **Stopping.** The `kill` command that DORX shows stops the running jobs and cancels the
@@ -72,7 +83,8 @@ have started.
 | `windows_dir` | The same folder as Windows sees it, such as `X:\jdoe\calculix`. The email links to it. |
 | `threads` | Number of threads per job to suggest. It suggests fewer if the server is busy. |
 | `solver` | Solver to suggest: `mumps`, `spooles` or `iterative`. |
-| `paraview` | `yes` suggests converting the results for ParaView. The default is `no`. |
+| `viewer` | Your copy of `ccxview.html`, for a page with the results in 3D. The default is no page. |
+| `paraview` | `yes` also converts the results for ParaView. The default is `no`. |
 | `image_file` | Where the Docker image is kept on the server. |
 | `unload_image` | `yes` removes the image from Docker when your last job has ended. It is loaded again when needed. |
 

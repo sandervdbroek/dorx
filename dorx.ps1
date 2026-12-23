@@ -21,8 +21,8 @@ $Splash = @'
    (_  | o | # | o |  _)    | | | | | | | |_) | \  /
      | |___|   |___| |      | |_| | |_| |  _ <  /  \
      |       >       |      |____/ \___/|_| \_\/_/\_\
-      \   \HHHHH/   /
-       '.  '---'  .'        DOcker Runner for calculiX
+      \   \_____/   /
+       '.         .'        DOcker Runner for calculiX
          '-.___.-'          100% nurd approved
         ___/   \___
        /  \ >X< /  \
@@ -153,7 +153,7 @@ function Read-Settings([string]$Path) {
     }
     $emailKeys = 'to', 'from', 'smtp_host', 'smtp_port', 'smtp_security'
     $serverKeys = 'host', 'user', 'port', 'linux_dir', 'windows_dir', 'threads', 'memory',
-                  'image_file', 'unload_image', 'solver', 'paraview'
+                  'image_file', 'unload_image', 'solver', 'viewer', 'paraview'
     $sections = [ordered]@{ email = @{}; defaults = @{} }
     $name = $null
     $number = 0
@@ -615,9 +615,8 @@ else
 fi && mv -f "$file.part" "$file" || exit
 if [ -n "$version" ]; then echo "$version" > "$file.version"; else rm -f "$file.version"; fi
 # Jobs that are running keep the old image.
-if old=$(docker image inspect --format '{{.Id}}' ccx-mumps 2>/dev/null); then
-  docker load --input "$file" >/dev/null && docker tag ccx-mumps:amd64 ccx-mumps || exit
-  docker rmi "$old" >/dev/null 2>&1 || true
+if docker image inspect ccx-mumps >/dev/null 2>&1; then
+  docker load --input "$file" >/dev/null && docker tag ccx-mumps:amd64 ccx-mumps
 fi
 '@
     $null = Assert-Remote $Session "set -- $(Quote $File) $(Quote $url) $(Quote $Version)`n$script" (
@@ -626,6 +625,42 @@ fi
 
 # Make sure that the job can start and that it survives the end of this connection.
 # Returns $true if this window has to stay open until the job ends.
+# After an update: offer to remove the images from earlier versions of ccxdocker.
+function Remove-OldImages($Session) {
+    $script = @'
+current=$(docker image inspect --format '{{.Id}}' ccx-mumps 2>/dev/null)
+list() {
+  docker images --no-trunc --filter label=org.opencontainers.image.title=ccx-mumps "$@" \
+    --format '{{.ID}}|{{.Repository}}:{{.Tag}}|{{.CreatedAt}}|{{.Size}}'
+}
+# New versions of Docker only list images without a name if you ask for them.
+{ list; list --filter dangling=true; } | sort -u |
+while IFS='|' read -r id name created size; do
+  [ "$id" != "$current" ] || continue
+  if [ -n "$(docker ps --all --quiet --filter "ancestor=$id")" ]; then state=used; else state=old; fi
+  echo "$state|$id|$name|${created%% *}|$size"
+done
+'@
+    $images = @((Invoke-Remote $Session $script).Lines | Where-Object { $_ -match '^(used|old)\|' } | ForEach-Object {
+        $state, $id, $name, $created, $size = $_ -split '\|'
+        # An image loses its name when a newer one gets it.
+        if ($name -match '<none>') { $name = $id; $shown = 'no name' } else { $shown = $name }
+        @{ state = $state; name = $name; shown = "$shown, made on $created, $size" }
+    })
+    $old = @($images | Where-Object { $_.state -eq 'old' })
+    if ($images.Count -gt $old.Count) {
+        Write-Host '  A job still uses an older image, so that one stays until after the next update.'
+    }
+    if (-not $old) { return }
+    Write-Host '  Older CalculiX images in Docker on this server, which no job uses:'
+    foreach ($image in $old) { Write-Host "    $($image.shown)" }
+    if (-not (Read-YesNo 'Remove them to save disk space?' $true)) { return }
+    foreach ($image in $old) {
+        $result = Invoke-Remote $Session "docker rmi $(Quote $image.name)"
+        if ($result.Code -ne 0) { Write-Note "  Not removed: $($result.Lines[-1])" }
+    }
+}
+
 function Initialize-Server($Session, $Status) {
     if (-not $Status['disk']) {
         if (-not (Read-YesNo "$($Status['linux_dir']) does not exist on the server. Create it?" $false)) {
@@ -641,10 +676,13 @@ function Initialize-Server($Session, $Status) {
             throw "Stopped. Put the image at $file yourself, or change image_file in the settings."
         }
         Update-Image $Session $file $latest
+        Remove-OldImages $Session
     } elseif (Test-Newer $latest $Status['image_version']) {
         if (Read-YesNo "The server has Docker image $($Status['image_version']). Download $latest (about 70 MB)?" $true) {
-            try { Update-Image $Session $file $latest }
-            catch { Write-Note "  $($_.Exception.Message)`n  The jobs use the image that is there." }
+            try {
+                Update-Image $Session $file $latest
+                Remove-OldImages $Session
+            } catch { Write-Note "  $($_.Exception.Message)`n  The jobs use the image that is there." }
         }
     }
     if ($Status['stops_at_logout']) {
@@ -680,6 +718,28 @@ function Send-Tools($Session, $Email, [string]$Address) {
     $folder
 }
 
+# Put ccxview.html on the server, for a page with the results of each job. Returns its place,
+# or '' if there is nothing to use.
+function Send-Viewer($Session, [string]$Path, [string]$Folder) {
+    if (-not $Path) { return '' }
+    if (-not [IO.Path]::IsPathRooted($Path)) {
+        $Path = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Config).ProviderPath) $Path
+    }
+    if ($Path -notmatch '\.html?$' -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        Write-Note "  There will be no 3D view: $Path is not there, or not the web version of ccxview."
+        return ''
+    }
+    $stream = [IO.File]::OpenRead($Path)
+    try { $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($stream) } finally { $stream.Close() }
+    $hash = [BitConverter]::ToString($hash).Replace('-', '').ToLower()
+    $target = "$Folder/ccxview.html"
+    if ("$((Invoke-Remote $Session "sha256sum $(Quote $target) 2>/dev/null").Lines)" -notmatch "^$hash") {
+        Send-File $Session $Path "$target.new"
+        $null = Assert-Remote $Session "mv -f $(Quote "$target.new") $(Quote $target)" "Could not write $target on the server."
+    }
+    $target
+}
+
 function Send-Decks($Session, $Decks, [string]$Folder) {
     $sent = @{}
     foreach ($deck in $Decks) {
@@ -704,35 +764,55 @@ function Send-Decks($Session, $Decks, [string]$Folder) {
     }
 }
 
-# Convert the Abaqus decks. Returns the decks that are ready to run.
+# Convert one deck, show what needs attention, and return the exit code of abq2ccx.
+function Convert-Deck($Session, $Deck, [string]$Command, [bool]$ShowAll) {
+    $result = Invoke-Remote $Session "$Command $(Quote "$($Deck.prefix)$($Deck.source)")"
+    $show = $ShowAll -or $result.Code -ne 0
+    if (-not $ShowAll) { Write-Host "  $($Deck.name)" -ForegroundColor White }
+    $explained = $result.Code -ne 3
+    foreach ($line in $result.Lines) {
+        if ($line -match '^(Warnings \(|Reduced physics)') { $explained = $true }
+        # The notes only matter if they are the only explanation of what was left out.
+        if ($line -match '^Notes \(' -and $explained) { break }
+        if ($show) { Write-Host "  $line" }
+    }
+    if ($result.Code -ne 0 -and $result.Code -ne 3) {
+        Write-Note "  $($Deck.name) could not be converted"
+    } elseif (-not $show) { Write-Host '  Converted without warnings.' }
+    $result.Code
+}
+
+# Convert the Abaqus decks. Returns the decks to run.
 function Convert-Decks($Session, $Decks, [string]$Submit) {
     $ready = @()
     $warned = @()
     foreach ($deck in $Decks) {
         if (-not $deck.abaqus) { $ready += $deck; continue }
-        $result = Invoke-Remote $Session "$Submit --convert $(Quote "$($deck.prefix)$($deck.job)")"
-        # With several decks, only show what needs attention.
-        $show = $Decks.Count -eq 1 -or $result.Code -ne 0
-        if ($Decks.Count -gt 1) { Write-Host "  $($deck.name)" -ForegroundColor White }
-        $explained = $result.Code -ne 3
-        foreach ($line in $result.Lines) {
-            if ($line -match '^(Warnings \(|Reduced physics)') { $explained = $true }
-            # The notes only matter if they are the only explanation of what was left out.
-            if ($line -match '^Notes \(' -and $explained) { break }
-            if ($show) { Write-Host "  $line" }
-        }
-        if ($result.Code -ne 0 -and $result.Code -ne 3) {
-            Write-Note "  $($deck.name) could not be converted"
-            continue
-        }
-        if (-not $show) { Write-Host '  Converted without warnings.' }
+        $deck.source = $deck.job
         $deck.job += '_ccx'
-        if ($result.Code -eq 3) { $warned += $deck.name }
-        $ready += $deck
+        $code = Convert-Deck $Session $deck "$Submit --convert" ($Decks.Count -eq 1)
+        if ($code -eq 0 -or $code -eq 3) { $ready += $deck }
+        if ($code -eq 3) { $warned += $deck }
     }
     Write-Host '  All messages of the conversion are in *_ccx.log, next to the converted deck.'
-    if ($warned -and -not (Read-YesNo "The conversion of $($warned -join ', ') gave warnings, see above. Run anyway?" $false)) {
-        $ready = @($ready | Where-Object { $warned -notcontains $_.name })
+    if ($warned) {
+        Write-Host "The conversion of $(($warned | ForEach-Object { $_.name }) -join ', ') gave warnings, see above."
+        do {
+            $answer = Read-Answer 'Run anyway (Y), not (N), or approximate what CalculiX does not have (A)?' 'N'
+        } while ($answer -notmatch '^(y|yes|n|no|a)$')
+        $run = $answer -match '^y'
+        if ($answer -eq 'a') {
+            foreach ($deck in $warned) {
+                $code = Convert-Deck $Session $deck "$Submit --convert --approximate" ($Decks.Count -eq 1)
+                if ($code -ne 0 -and $code -ne 3) { $ready = @($ready | Where-Object { $_.name -ne $deck.name }) }
+            }
+            Write-Host '  What says [APPROX] is a simpler model than yours, so its results differ from Abaqus.'
+            $run = Read-YesNo 'Run it like this?' $false
+        }
+        if (-not $run) {
+            $names = @($warned | ForEach-Object { $_.name })
+            $ready = @($ready | Where-Object { $names -notcontains $_.name })
+        }
     }
     , $ready
 }
@@ -764,7 +844,7 @@ exit 0
     foreach ($line in $result.Lines) { Write-Host "  $line" }
 }
 
-function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, [bool]$ParaView, $Email) {
+function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, $Email) {
     if ($Decks.Count -eq 1) { $question = 'Email address for a message when the job ends, or N for none' }
     else { $question = 'Email address for a message when all jobs have ended, or N for none' }
     do {
@@ -801,6 +881,7 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         }
     }
     Send-Decks $Session $Decks $folder
+    $viewer = Send-Viewer $Session $Server['viewer'] $tools
 
     $submit = "cd $(Quote $folder) && $(Quote "$tools/ccx-submit") --image-file $(Quote $Status['image_file'])"
     if ($Server['unload_image'] -eq 'yes') { $unload = ' --unload' } else { $unload = '' }
@@ -815,7 +896,8 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         Write-Title 'Start'
         Set-Solver $Session $Decks $folder $Solver
         $command = "$submit$unload --threads $Threads --parallel $Parallel"
-        if ($ParaView) { $command += ' --paraview' }
+        if ($viewer) { $command += " --viewer $(Quote $viewer)" }
+        if ($Server['paraview'] -eq 'yes') { $command += ' --paraview' }
         if ($Server['memory']) { $command += " --memory $(Quote $Server['memory'])" }
         if ($windows) { $command += " --windows-folder $(Quote $windows)" }
         if (-not $address) {
@@ -831,6 +913,7 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         foreach ($line in $result.Lines) {
             if ($line -match '^Started (.+)') { $summary = $Matches[1] }
             if ($line -match '^  stop: +(.+)') { $stop = $Matches[1] }
+            if ($line -match 'too old to make a page') { $viewer = '' }
             # The advice about logging out was already given by Initialize-Server.
             if ($line -notmatch '^(Started |  (follow|stop|list): |.*this job stops when you log out|To keep jobs running)') {
                 Write-Host "  $line"
@@ -847,6 +930,7 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
     if ($Decks.Count -gt 1) { $each = ' each' } else { $each = '' }
     Write-Host "  Started $summary on $($Server.name), with $Threads thread(s)$each." -ForegroundColor Green
     Write-Host "  Results  $shown"
+    if ($viewer) { Write-Host '  3D view  *.html, next to each deck when it has ended' }
     Write-Host '  Logs     *.ccx.log, next to each deck'
     Write-Host "  Stop     $stop   (on the server)"
     if ($address) { Write-Host "  Email    $address" }
@@ -907,8 +991,7 @@ try {
     }
     $parallel = Read-Parallel $decks.Count $threads $status['free']
     $solver = Read-Solver $server['solver']
-    $paraview = Read-YesNo 'Also convert the results for ParaView?' ($server['paraview'] -eq 'yes')
-    Submit-Jobs $session $server $status $decks $threads $parallel $solver $paraview $settings.email
+    Submit-Jobs $session $server $status $decks $threads $parallel $solver $settings.email
 } catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
     $exitCode = 1
