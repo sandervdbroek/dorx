@@ -257,6 +257,7 @@ Check 'the conversion leaves nothing behind' (-not (Invoke-Remote $session 'find
 
 # When DORX asks about a newer image.
 $status = Get-ServerStatus $session @{ linux_dir = '/tmp'; image_file = '/tmp/big.bin' }
+Check 'the number of free CPUs' ($status['free'] -is [int] -and $status['free'] -ge 0 -and $status['free'] -le [int]$status['cpus'])
 Check 'the date of an image that is only a file' (
     $status['has_file'] -and -not $status['has_image'] -and $status['image_date'] -match '^20\d\d-\d\d-\d\d$')
 $newest = 'v1.10'
@@ -299,6 +300,9 @@ function Show([hashtable]$Change, [string[]]$Answers) {
 $two = @{ name = 'two'; path = '/tmp/two'; folder = '/tmp'; below = ''; state = 'waiting'; mine = $true; queue = '1'; text = 'waiting' }
 $text = Show @{} @('n')
 Check 'the folder and log of a job' ($text -like '*Folder  X:\jobs\x y\one *' -and $text -like '* last*' -and $text -notlike '*Stopp*')
+Check 'without windows_dir, the folder on the server' ((Get-JobPlace @{} $one) -ceq '/tmp/a b/x y/one')
+$all = @(@{ queue = '1'; state = 'ended' }, @{ queue = '1'; state = 'running' }, @{ queue = '2'; state = 'running' }, @{ queue = ''; state = 'running' })
+Check 'the jobs of a submission' ((Get-Submission $all[0] $all).Count -eq 1 -and (Get-Submission $all[3] $all).Count -eq 0)
 Check 'the job of someone else' ((Show @{ mine = $false } @()) -like '*someone else*' -and -not $script:question)
 Check 'a job that has just ended' ((Show @{} @('y')) -like '*could not be stopped*')
 Check 'one of several jobs' ((Show @{ queue = '1' } @('x', '')) -notlike '*Stopping*' -and $script:question -like '*submission of 2 jobs (S)*')
