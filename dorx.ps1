@@ -2,7 +2,7 @@
 # Submits CalculiX jobs from Windows to a Linux server over SSH, step by step.
 # Start it with dorx.bat. The settings are in servers.ini next to it.
 # Works with the PowerShell 5.1 and the ssh.exe that come with Windows.
-param([string]$Deck, [string]$Config)
+param([string]$Deck, [string]$Config, [switch]$Load)
 
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -227,6 +227,55 @@ function Read-Settings([string]$Path) {
     @{ email = $sections['email']; servers = $servers; decks_dir = $decksDir }
 }
 
+# DORX keeps its own files next to servers.ini.
+function Get-OwnFile([string]$Name) {
+    Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Config).ProviderPath) $Name
+}
+
+# What you changed at earlier submissions, per server. It counts until servers.ini changes.
+function Read-Last {
+    $none = @{ server = ''; servers = @{} }
+    try {
+        $file = Get-Item -LiteralPath (Get-OwnFile 'last.xml')
+        if ($file.LastWriteTime -lt (Get-Item -LiteralPath $Config).LastWriteTime) { return $none }
+        $last = Import-Clixml -LiteralPath $file.FullName
+        if ($last['servers'] -is [hashtable] -and $last.ContainsKey('server')) { return $last }
+    } catch { }
+    $none
+}
+
+function Save-Last($Last, [string]$Server, $Changed) {
+    $Last.server = $Server
+    if (-not $Last.servers.ContainsKey($Server)) { $Last.servers[$Server] = @{} }
+    foreach ($key in $Changed.Keys) { $Last.servers[$Server][$key] = $Changed[$key] }
+    try { $Last | Export-Clixml -LiteralPath (Get-OwnFile 'last.xml') -Depth 5 }
+    catch { Write-Note "  Your choices could not be saved: $($_.Exception.Message)" }
+}
+
+# The choices for a submission: from servers.ini, then from earlier submissions, then from this one.
+function Get-Choices($Server, $Status, $Email, $Last, $Changed) {
+    $viewer = "$($Server['viewer'])"
+    $choices = @{
+        threads = [int]$Server['threads']
+        parallel = 1
+        solver = $Server['solver']
+        view = ($viewer -and $viewer -ne 'no') -or (-not $viewer -and (Get-ViewerUse) -match '^[124]$')
+        paraview = $Server['paraview'] -eq 'yes'
+        to = "$($Email['to'])"
+        one_email = $false
+    }
+    foreach ($from in $Last.servers[$Server.name], $Changed) {
+        if (-not $from) { continue }
+        foreach ($key in $from.Keys) { $choices[$key] = $from[$key] }
+    }
+    if ((-not $viewer -or $viewer -eq 'no') -and (Get-ViewerUse) -notmatch '^[1-4]$') { $choices.view = $false }
+    # Fewer if the server is busy.
+    $free = [Math]::Max(1, [int]$Status['free'])
+    $choices.threads = [Math]::Min($choices.threads, $free)
+    $choices.parallel = [Math]::Min($choices.parallel, [int][Math]::Floor($free / $choices.threads))
+    $choices
+}
+
 # ----------------------------------------------------------------- connection
 # Everything goes through one SSH connection, so you enter a password only once.
 # It runs bash on the server, which reads commands and files from its input.
@@ -408,16 +457,12 @@ function Show-ServerStatus($Status) {
     }
 }
 
-# Returns the number of threads, or 0 to choose another server.
-function Read-Threads($Status, [int]$Wanted, [bool]$CanSwitch, [int]$Count) {
+function Read-Threads($Status, [int]$Default, [int]$Count) {
     $cpus = [int]$Status['cpus']
     $free = $Status['free']
-    $suggested = [Math]::Max(1, [Math]::Min($Wanted, $free))
     if ($Count -gt 1) { $question = "Threads per job (1-$cpus)" } else { $question = "Threads (1-$cpus)" }
-    if ($CanSwitch) { $question += ', or S for another server' }
     while ($true) {
-        $answer = Read-Answer $question "$suggested"
-        if ($CanSwitch -and $answer -eq 's') { return 0 }
+        $answer = Read-Answer $question "$Default"
         $threads = 0
         if (-not [int]::TryParse($answer, [ref]$threads) -or $threads -lt 1 -or $threads -gt $cpus) {
             continue
@@ -620,15 +665,15 @@ function Read-Solver([string]$Default) {
     while ($true) {
         $answer = Read-Answer 'Solver (mumps, spooles or iterative)' $Default
         foreach ($name in $Solvers.Keys) {
-            if ($name.StartsWith($answer.ToLower())) { return $Solvers[$name] }
+            if ($name.StartsWith($answer.ToLower())) { return $name }
         }
     }
 }
 
-function Read-Parallel([int]$Count, [int]$Threads, [int]$Free) {
+function Read-Parallel([int]$Default, [int]$Count, [int]$Threads, [int]$Free) {
     if ($Count -eq 1) { return 1 }
     while ($true) {
-        $answer = Read-Answer "How many at the same time (1 = one after another, $Count = all together)" '1'
+        $answer = Read-Answer "How many at the same time (1 = one after another, $Count = all together)" "$([Math]::Min($Default, $Count))"
         $number = 0
         if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $Count) { continue }
         if ($number -eq 1 -or $number * $Threads -le $Free -or
@@ -640,15 +685,17 @@ function Read-Parallel([int]$Count, [int]$Threads, [int]$Free) {
 
 # ----------------------------------------------------------------------- main
 
-function Select-Server($Servers) {
+function Select-Server($Servers, [string]$Last) {
     if (@($Servers).Count -eq 1) { return @($Servers)[0] }
     Write-Title 'Server'
+    $default = 1
     $width = ($Servers | ForEach-Object { $_.name.Length } | Measure-Object -Maximum).Maximum
     for ($i = 0; $i -lt $Servers.Count; $i++) {
+        if ($Servers[$i].name -eq $Last) { $default = $i + 1 }
         Write-Host ("  {0}  {1}  {2}" -f ($i + 1), $Servers[$i].name.PadRight($width), $Servers[$i]['linux_dir'])
     }
     while ($true) {
-        $answer = Read-Answer 'Number' '1'
+        $answer = Read-Answer 'Number' "$default"
         $number = 0
         if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $Servers.Count) {
             return $Servers[$number - 1]
@@ -810,47 +857,62 @@ function Get-Viewer([string]$Target) {
     }
 }
 
-# Which viewer to use for this submission, or '' for none. The first time, ask if ccxview may be
-# used, and download it. The answer is kept in ccxview.txt, next to servers.ini.
-function Select-Viewer([string]$Setting) {
-    if ($Setting -eq 'no') { return '' }
-    # Who chooses a viewer in servers.ini takes care of the license.
-    if ($Setting) { return $Setting }
-    $folder = Split-Path -Parent (Resolve-Path -LiteralPath $Config).ProviderPath
-    $page = Join-Path $folder 'ccxview.html'
-    $file = Join-Path $folder 'ccxview.txt'
-    $use = ''
+# What you may use ccxview for: 1-4 as in Read-ViewerUse, n for no 3D view, or '' if DORX has not
+# asked yet.
+function Get-ViewerUse {
+    $file = Get-OwnFile 'ccxview.txt'
     if ((Test-Path -LiteralPath $file) -and [IO.File]::ReadAllText($file) -match '(?m)^use = ([1-4n])\s*$') {
-        $use = $Matches[1]
+        return $Matches[1]
     }
-    if (-not $use) {
-        Write-Title '3D view'
-        Write-Host '  Your browser can show the results in 3D with ccxview, by Basem Rajjoub. You can use it for:'
-        Write-Host '    1  Personal, non-commercial study, research or hobby'
-        Write-Host '    2  A company with fewer than 100 people and less than about 1 million USD revenue a year'
-        Write-Host '    3  Non-commercial work of a school, research institute, non-profit, charity or government'
-        Write-Host '    4  Any work, if you have a paid license or permission from the author'
-        Write-Host '  Paid license: https://ccxview.com/commercial/'
-        Write-Host "  With 1-4 you accept https://github.com/BasemRajjoub/ccxview/blob/$($Ccxview.version)/LICENSE"
-        do {
-            $answer = Read-Answer 'Which one applies to you (1-4), or N for no 3D view?' 'N'
-        } while ($answer -notmatch '^([1-4]|n|no)$')
-        $use = $answer.Substring(0, 1).ToLower()
-        $text = @"
+    ''
+}
+
+function Save-ViewerUse([string]$Use) {
+    $text = @"
 ; Your answer about ccxview, the 3D view. Delete this file to answer again.
 ; 1 = personal, 2 = small company, 3 = non-commercial work of an institution,
 ; 4 = license or permission, n = no 3D view
-use = $use
+use = $Use
 date = $(Get-Date -Format 'yyyy-MM-dd')
 "@
-        try { [IO.File]::WriteAllText($file, $text, $Utf8) }
-        catch { Write-Note "  Your answer could not be saved: $($_.Exception.Message)" }
-        if ($use -eq 'n') { Write-Host "  To change this later, delete $file" }
-    }
-    if ($use -eq 'n') { return '' }
-    # The same person can also work on commercial projects.
-    if ($use -eq '3' -and -not (Read-YesNo 'Make a 3D view? Only for non-commercial work.' $false)) { return '' }
+    try { [IO.File]::WriteAllText((Get-OwnFile 'ccxview.txt'), $text, $Utf8) }
+    catch { Write-Note "  Your answer could not be saved: $($_.Exception.Message)" }
+}
 
+function Read-ViewerUse {
+    Write-Title '3D view'
+    Write-Host '  Your browser can show the results in 3D with ccxview, by Basem Rajjoub. You can use it for:'
+    Write-Host '    1  Personal, non-commercial study, research or hobby'
+    Write-Host '    2  A company with fewer than 100 people and less than about 1 million USD revenue a year'
+    Write-Host '    3  Non-commercial work of a school, research institute, non-profit, charity or government'
+    Write-Host '    4  Any work, if you have a paid license or permission from the author'
+    Write-Host '  Paid license: https://ccxview.com/commercial/'
+    Write-Host "  With 1-4 you accept https://github.com/BasemRajjoub/ccxview/blob/$($Ccxview.version)/LICENSE"
+    do {
+        $answer = Read-Answer 'Which one applies to you (1-4), or N for no 3D view?' 'N'
+    } while ($answer -notmatch '^([1-4]|n|no)$')
+    $answer.Substring(0, 1).ToLower()
+}
+
+# Switch the 3D view on or off. Returns if there will be one.
+function Switch-View([string]$Setting, [bool]$Now) {
+    if ($Now) { return $false }
+    # Who chooses a viewer in servers.ini takes care of the license.
+    if ($Setting -and $Setting -ne 'no') { return $true }
+    $use = Get-ViewerUse
+    if ($use -notmatch '^[1-4]$') {
+        $use = Read-ViewerUse
+        Save-ViewerUse $use
+    }
+    if ($use -eq 'n') { return $false }
+    # The same person can also work on commercial projects.
+    $use -ne '3' -or (Read-YesNo 'Make a 3D view? Only for non-commercial work.' $false)
+}
+
+# Returns the page with the viewer, which it downloads if necessary, or '' if that did not work.
+function Get-ViewerPage([string]$Setting) {
+    if ($Setting -and $Setting -ne 'no') { return $Setting }
+    $page = Get-OwnFile 'ccxview.html'
     $there = Test-Path -LiteralPath $page
     if ($there -and (Get-Sha256 $page) -eq $Ccxview.page_sha256) { return $page }
     if (Get-Viewer $page) { return $page }
@@ -859,7 +921,7 @@ date = $(Get-Date -Format 'yyyy-MM-dd')
         return $page
     }
     Write-Host "  The jobs run without a 3D view. You can also download it yourself, from`n  $($Ccxview.url)"
-    Write-Host "  and put its ccxview.html in $folder"
+    Write-Host "  and put its ccxview.html in $(Split-Path -Parent $page)"
     ''
 }
 
@@ -868,7 +930,7 @@ date = $(Get-Date -Format 'yyyy-MM-dd')
 function Send-Viewer($Session, [string]$Path, [string]$Folder) {
     if (-not $Path) { return '' }
     if (-not [IO.Path]::IsPathRooted($Path)) {
-        $Path = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Config).ProviderPath) $Path
+        $Path = Get-OwnFile $Path
     }
     $problem = ''
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { $problem = 'does not exist' }
@@ -1036,7 +1098,7 @@ exit 0
 }
 
 # Returns the address, or '' for no email, and if there is one email for all jobs.
-function Read-Email([string]$Default, [int]$Count) {
+function Read-Email([string]$Default, [bool]$OneEmail, [int]$Count) {
     if ($Count -eq 1) { $question = 'Email address for a message when the job ends, or N for none' }
     else { $question = 'Email address for messages about the jobs, or N for none' }
     do {
@@ -1044,14 +1106,25 @@ function Read-Email([string]$Default, [int]$Count) {
     } while ($address -and $address -ne 'n' -and $address -notmatch '^\S+@\S+$')
     if (-not $address -or $address -eq 'n') { return '', $false }
     if ($Count -eq 1) { return $address, $false }
+    if ($OneEmail) { $default = 'A' } else { $default = 'E' }
     do {
-        $answer = Read-Answer 'An email when each job ends (E), or one when all have ended (A)?' 'E'
+        $answer = Read-Answer 'An email when each job ends (E), or one when all have ended (A)?' $default
     } while ($answer -notmatch '^[ea]$')
     $address, ($answer -eq 'a')
 }
 
-function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Parallel, [string]$Solver, $Email) {
-    $address, $oneEmail = Read-Email "$($Email['to'])" $Decks.Count
+function Get-EmailText($Choices, [int]$Count) {
+    if (-not $Choices.to) { 'none' }
+    elseif ($Count -eq 1) { "$($Choices.to), when it has ended" }
+    elseif ($Choices.one_email) { "$($Choices.to), when all have ended" }
+    else { "$($Choices.to), when each job ends" }
+}
+
+# Submit the decks. Choices is what Get-Choices returns, with the changes of the user.
+function Submit-Jobs($Session, $Server, $Status, $Decks, $Choices, $Email) {
+    $address = $Choices.to
+    $count = $Decks.Count
+    $emailText = Get-EmailText $Choices $count
 
     $stayOpen = Initialize-Server $Session $Status
     $tools = Send-Tools $Session $Email $address
@@ -1082,7 +1155,8 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         }
     }
     Send-Decks $Session $Decks $folder
-    $viewer = Send-Viewer $Session $Server['viewer'] $tools
+    $viewer = ''
+    if ($Choices.view) { $viewer = Send-Viewer $Session (Get-ViewerPage $Server['viewer']) $tools }
 
     $submit = "cd $(Quote $folder) && $(Quote "$tools/ccx-submit") --image-file $(Quote $Status['image_file'])"
     if ($Server['unload_image'] -eq 'yes') { $unload = ' --unload' } else { $unload = '' }
@@ -1095,10 +1169,10 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
         }
 
         Write-Title 'Start'
-        Set-Solver $Session $Decks $folder $Solver
-        $command = "$submit$unload --threads $Threads --parallel $Parallel"
+        Set-Solver $Session $Decks $folder $Solvers[$Choices.solver]
+        $command = "$submit$unload --threads $($Choices.threads) --parallel $([Math]::Min($Choices.parallel, $count))"
         if ($viewer) { $command += " --viewer $(Quote $viewer)" }
-        if ($Server['paraview'] -eq 'yes') { $command += ' --paraview' }
+        if ($Choices.paraview) { $command += ' --paraview' }
         if ($Server['memory']) { $command += " --memory $(Quote $Server['memory'])" }
         if ($windows) {
             # If the conversion left one of several decks, that one still has its own folder.
@@ -1110,7 +1184,7 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
             $command += ' --no-email'
         } else {
             $command += " --to $(Quote $address)"
-            if ($oneEmail) { $command += ' --one-email' }
+            if ($Choices.one_email -and $count -gt 1) { $command += ' --one-email' }
             if ($Email['smtp_host']) { $command += " --config $(Quote "$tools/smtp.env")" }
         }
         $paths = @($Decks | ForEach-Object { "$($_.prefix)$($_.job)" })
@@ -1135,18 +1209,13 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, [int]$Threads, [int]$Pa
     }
 
     if ($Decks.Count -gt 1) { $each = ' each' } else { $each = '' }
-    Write-Host "  Started $summary on $($Server.name), with $Threads thread(s)$each." -ForegroundColor Green
+    Write-Host "  Started $summary on $($Server.name), with $($Choices.threads) thread(s)$each." -ForegroundColor Green
     Write-Host "  Results  $shown"
     if ($viewer) { Write-Host '  3D view  *.html, next to each deck when it has ended' }
     Write-Host '  Logs     *.ccx.log, next to each deck'
     Write-Host '  Stop     double-click dorx.bat and type J,'
     Write-Host "           or on the server: $stop"
-    if ($address) {
-        if ($Decks.Count -eq 1) { $when = 'when it has ended' }
-        elseif ($oneEmail) { $when = 'when all have ended' }
-        else { $when = 'when each job ends' }
-        Write-Host "  Email    to $address, $when"
-    }
+    if ($address) { Write-Host "  Email    to $emailText" }
 
     if ($stayOpen) {
         Write-Note '  Keep this window open until everything has ended. Closing it stops the jobs.'
@@ -1319,9 +1388,9 @@ function Show-Job($Session, $Server, $Job, $Jobs) {
 }
 
 # Connect to the server of your choice. Returns the server and its status.
-function Open-Server($Servers, [bool]$ShowStatus) {
+function Open-Server($Servers, [string]$Last, [bool]$ShowStatus) {
     while ($true) {
-        $server = Select-Server $Servers
+        $server = Select-Server $Servers $Last
         Write-Title "Connecting to $($server.name)"
         try {
             $script:session = Connect-Server $server
@@ -1346,6 +1415,62 @@ function Close-Server {
     $script:session = $null
 }
 
+# The lines of the overview: a name and a text.
+function Get-Overview($Server, $Status, $Decks, $Choices, [bool]$CanSwitch) {
+    $count = $Decks.Count
+    $abaqus = @($Decks | Where-Object { $_.abaqus }).Count
+    if ($count -eq 1) {
+        $text = "$($Decks[0].name).inp"
+        if ($abaqus) { $text += ', to convert from Abaqus' }
+    } else {
+        $text = "$count selected"
+        if ($abaqus) { $text += ", $abaqus to convert from Abaqus" }
+    }
+    , @('Decks', $text)
+    if ($CanSwitch) { , @('Server', "$($Server.name), about $($Status['free']) of $($Status['cpus']) CPUs free") }
+    $text = "$($Choices.threads)"
+    $parallel = [Math]::Min($Choices.parallel, $count)
+    if ($count -gt 1) {
+        if ($parallel -eq 1) { $text += ' each, one job after another' }
+        else { $text += " each, $parallel jobs at the same time" }
+    }
+    , @('Threads', $text)
+    , @('Solver', $Choices.solver.ToUpper())
+    $text = 'no'
+    if ($Choices.view) {
+        $text = 'yes'
+        if ("$($Server['viewer'])" -match '^(no)?$' -and (Get-ViewerUse) -eq '3') { $text += ', this is non-commercial work' }
+    }
+    , @('3D view', $text)
+    if ($Choices.paraview) { $text = 'yes' } else { $text = 'no' }
+    , @('ParaView', $text)
+    , @('Email', (Get-EmailText $Choices $count))
+}
+
+# Show the overview. Returns the name of the line to change, or '' to start.
+function Read-Overview($Lines) {
+    Write-Title 'Overview'
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        Write-Host ('  {0}  {1}  {2}' -f ($i + 1), $Lines[$i][0].PadRight(8), $Lines[$i][1])
+    }
+    while ($true) {
+        $answer = Read-Answer 'Enter to start, a number to change something, or Q to quit' ''
+        if (-not $answer) { return '' }
+        if ($answer -eq 'q') { throw 'Stopped.' }
+        $number = 0
+        if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $Lines.Count) {
+            return $Lines[$number - 1][0]
+        }
+    }
+}
+
+# Another script can use the functions, with: . dorx.ps1 -Load
+if ($Load) {
+    # These would keep their type, also if that script uses $deck for something else.
+    Remove-Variable Deck, Load
+    return
+}
+
 $session = $null
 $exitCode = 0
 if (-not $env:DORX_UPDATED -and (Update-Dorx)) {
@@ -1360,28 +1485,60 @@ try {
         throw "ssh was not found. In Windows Settings, add the optional feature 'OpenSSH Client'."
     }
     $several = $settings.servers.Count -gt 1
+    $last = Read-Last
     if (-not $Deck) {
         do { $answer = Read-Answer 'Submit decks (S), or see and stop your jobs (J)?' 'S' } while ($answer -notmatch '^[sj]$')
         if ($answer -eq 'j') {
             do {
                 Close-Server
-                $server, $status = Open-Server $settings.servers $false
+                $server, $status = Open-Server $settings.servers $last.server $false
             } while (Watch-Jobs $session $server $status $several)
             exit 0
         }
     }
     $decks = Select-Decks $Deck $settings.decks_dir
-    Set-Conversion $decks
-    $threads = 0
-    while ($threads -eq 0) {
-        Close-Server
-        $server, $status = Open-Server $settings.servers $true
-        $threads = Read-Threads $status ([int]$server['threads']) $several $decks.Count
+    $changed = @{}
+    $server, $status = Open-Server $settings.servers $last.server $true
+    if (-not $server['viewer'] -and -not (Get-ViewerUse)) { $changed.view = Switch-View '' $false }
+    $choices = Get-Choices $server $status $settings.email $last $changed
+    while ($change = Read-Overview @(Get-Overview $server $status $decks $choices $several)) {
+        switch ($change) {
+            'Decks' {
+                $decks = Select-Decks '' (Split-Path -Parent $decks[0].path)
+                Set-Conversion $decks
+            }
+            'Server' {
+                Close-Server
+                $server, $status = Open-Server $settings.servers $server.name $true
+                # The threads depend on the server.
+                $changed.Remove('threads')
+                $changed.Remove('parallel')
+                $choices = Get-Choices $server $status $settings.email $last $changed
+            }
+            'Threads' {
+                $changed.threads = Read-Threads $status $choices.threads $decks.Count
+                if ($decks.Count -gt 1) {
+                    $changed.parallel = Read-Parallel $choices.parallel $decks.Count $changed.threads $status['free']
+                } else {
+                    # An earlier choice may take too many CPUs with this number of threads.
+                    $changed.Remove('parallel')
+                    $choices.parallel = 1
+                }
+            }
+            'Solver' { $changed.solver = Read-Solver $choices.solver }
+            '3D view' { $changed.view = Switch-View $server['viewer'] $choices.view }
+            'ParaView' { $changed.paraview = -not $choices.paraview }
+            'Email' {
+                $address = $choices.to
+                if (-not $address) { $address = "$($settings.email['to'])" }
+                $changed.to, $one = Read-Email $address $choices.one_email $decks.Count
+                if ($changed.to -and $decks.Count -gt 1) { $changed.one_email = $one }
+            }
+        }
+        foreach ($key in $changed.Keys) { $choices[$key] = $changed[$key] }
     }
-    $parallel = Read-Parallel $decks.Count $threads $status['free']
-    $solver = Read-Solver $server['solver']
-    $server['viewer'] = Select-Viewer $server['viewer']
-    Submit-Jobs $session $server $status $decks $threads $parallel $solver $settings.email
+    Save-Last $last $server.name $changed
+    Submit-Jobs $session $server $status $decks $choices $settings.email
 } catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
     $exitCode = 1

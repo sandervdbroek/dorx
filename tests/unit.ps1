@@ -3,16 +3,7 @@ param([string]$Script)
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 "PowerShell $($PSVersionTable.PSVersion)"
-$ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
-foreach ($function in $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
-    . ([scriptblock]::Create($function.Extent.Text))
-}
-# The version of ccxview that dorx.ps1 downloads.
-. ([scriptblock]::Create($ast.Find({ $args[0] -is [Management.Automation.Language.AssignmentStatementAst] -and
-    $args[0].Left.Extent.Text -eq '$Ccxview' }, $false).Extent.Text))
-$Solvers = @{ mumps = 'MUMPS'; spooles = 'SPOOLES'; iterative = 'ITERATIVE SCALING' }
-$Utf8 = New-Object Text.UTF8Encoding $false
-$FileFacts = @{}
+. $Script -Load
 $script:failed = 0
 function Check($Name, $Ok) {
     if ($Ok) { "ok  $Name" } else { "BAD $Name"; $script:failed++ }
