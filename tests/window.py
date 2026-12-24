@@ -7,6 +7,7 @@ Like end_to_end.py, with an Ubuntu in WSL as the server (see server.sh).
 import ctypes
 import ctypes.wintypes
 import http.server
+import os
 import pathlib
 import re
 import secrets
@@ -121,7 +122,8 @@ class Window:
     """The window of DORX, as the parts that you see."""
 
     def __init__(self, *arguments, program=DORX / "dorx-window.bat", title=r"^DORX test$"):
-        subprocess.Popen(["cmd.exe", "/c", str(program), *arguments], creationflags=subprocess.CREATE_NEW_CONSOLE)
+        # Like a double-click, or like dropping something on the file.
+        os.startfile(program, arguments=subprocess.list2cmdline(arguments), cwd=program.parent)
         self.handle = wait(f"a window {title}", lambda: windows(r"HwndWrapper", title), 90)[0]
         self.window = Desktop(backend="uia").window(handle=self.handle)
 
@@ -547,6 +549,8 @@ def test_scaling(study):
 
 
 keep = None
+for handle in windows("", "Welcome to Windows Subsystem for Linux"):
+    win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
 try:
     test_update()
     password = secrets.token_hex(8)
@@ -571,6 +575,8 @@ except Exception:
     traceback.print_exc()
     check.failed = True
     photograph("failure")
+    print([(win32gui.GetClassName(handle), win32gui.GetWindowText(handle)) for handle in windows("", "")])
+    print(run("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine"))
     try:
         Desktop(backend="uia").window(title_re="^DORX", top_level_only=True).print_control_identifiers(depth=9)
     except Exception as error:

@@ -92,6 +92,25 @@ the window when the jobs have started.
 - **Rootless Docker** stops when you log out. DORX offers to change that. If the server
   does not allow it, keep the window open until everything has ended.
 
+## Window
+
+`dorx-window.bat` is DORX in a window, for people who prefer buttons to typing. It does the same
+work as `dorx.bat`, uses the same `servers.ini` and remembers the same choices. Double-click it, or
+drop a folder or a deck on it.
+
+- **Submit.** Tick the decks to run. You can also drop a folder or decks on the window, or type
+  the path of a folder. DORX fills in the rest and says so if the jobs take more CPUs than are free.
+  Click Start and follow the progress below it.
+- **Jobs.** The jobs on the server, looked up again every 15 seconds. Choose a job to see the end of
+  its log, open its folder, or stop it or its whole submission. You cannot stop the jobs of others.
+- **Logging in.** With an SSH key, DORX connects by itself. Otherwise, click Log in: SSH then asks
+  for your password in a console window. DORX never sees it. The connection stays open until you
+  close DORX or choose another server.
+- **3D view.** The first time that you tick it, DORX asks which use of ccxview applies to you.
+
+You can close the window when the jobs have started. If Docker on the server stops when you log
+out, DORX warns you first.
+
 ## Settings
 
 | Setting in `servers.ini` | Meaning |
