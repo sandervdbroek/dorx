@@ -45,9 +45,47 @@ jobs:
           7z x dorx.zip >nul || exit /b 1
           python tests/end_to_end.py dorx
 
+  window:
+    needs: zip
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: zip
+      - name: Look for mistakes in the scripts
+        shell: powershell
+        run: |
+          foreach ($file in Get-ChildItem *.ps1) {
+            $errors = $null
+            $null = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            $errors | ForEach-Object { "$($file.Name), line $($_.Extent.StartLineNumber): $($_.Message)"; $failed = $true }
+          }
+          if ($failed) { exit 1 }
+      - name: Install Ubuntu in WSL
+        run: |
+          "[wsl2]`nprocessors=4" | Set-Content "$HOME\.wslconfig"
+          wsl --install Ubuntu-24.04 --no-launch
+          wsl -d Ubuntu-24.04 -u root -- uname -a
+          powershell -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'
+      - name: Use the window of DORX as a person would
+        shell: cmd  # PowerShell 7 would pass its modules on to the older one that DORX uses
+        run: |
+          pip install --quiet pywinauto pywin32 pillow || exit /b 1
+          7z x dorx.zip >nul || exit /b 1
+          python tests/window.py dorx shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window
+          path: shots
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows
+    needs: [windows, window]
     runs-on: ubuntu-24.04
     permissions:
       contents: write  # to create the release
