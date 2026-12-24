@@ -66,6 +66,7 @@ jobs:
           }
           if ($failed) { exit 1 }
       - name: Install Ubuntu in WSL
+        timeout-minutes: 8  # it normally takes one or two, but can hang
         run: |
           "[wsl2]`nprocessors=4" | Set-Content "$HOME\.wslconfig"
           wsl --install Ubuntu-24.04 --no-launch
