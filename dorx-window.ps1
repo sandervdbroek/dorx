@@ -378,7 +378,7 @@ function Show-Question([string]$Text, [string]$Said, $Buttons, $Default) {
     $dialog.Window.Icon = $ui.Window.Icon
     $dialog.Text.Text = $Text
     $dialog.Said.Text = (($Said -split "`n" | ForEach-Object { $_ -replace '^  ', '' }) -join "`n").Trim()
-    if (-not $dialog.Said.Text) { $dialog.Said.Visibility = 'Collapsed' }
+    if (-not $dialog.Said.Text) { $dialog.Said.Visibility = 'Collapsed'; $dialog.Window.ResizeMode = 'NoResize' }
     $state.Answer = $Buttons[-1][1]
     for ($i = 0; $i -lt $Buttons.Count; $i++) {
         $button = New-Object Windows.Controls.Button -Property @{
@@ -582,11 +582,11 @@ $ui = New-Window @'
             <ListView Grid.Row="1" x:Name="Jobs" SelectionMode="Single" AutomationProperties.Name="Jobs">
               <ListView.View>
                 <GridView AllowsColumnReorder="False">
-                  <GridViewColumn Header="Job" Width="170" DisplayMemberBinding="{Binding Name}"/>
+                  <GridViewColumn Header="Job" Width="160" DisplayMemberBinding="{Binding Name}"/>
                   <GridViewColumn Header="State" Width="75" DisplayMemberBinding="{Binding State}"/>
                   <GridViewColumn Header="Running time" Width="95" DisplayMemberBinding="{Binding Time}"/>
-                  <GridViewColumn Header="Last increment" Width="240" DisplayMemberBinding="{Binding Progress}"/>
-                  <GridViewColumn Header="Folder" Width="260" DisplayMemberBinding="{Binding Folder}"/>
+                  <GridViewColumn Header="Last increment" Width="230" DisplayMemberBinding="{Binding Progress}"/>
+                  <GridViewColumn Header="Folder" Width="245" DisplayMemberBinding="{Binding Folder}"/>
                   <GridViewColumn Header="Started by" Width="90" DisplayMemberBinding="{Binding Owner}"/>
                 </GridView>
               </ListView.View>
@@ -630,6 +630,7 @@ $state = @{
     LogOf = ''           # the job of which you see the log
     Stopping = ''        # what it is stopping
     Refreshed = [datetime]::MinValue
+    Checked = [datetime]::MinValue
     Results = ''         # folder of the last submission
     Busy = $false        # with a submission
     Updating = $false
@@ -716,7 +717,7 @@ function Connect-Chosen([bool]$Ask) {
 
 function Set-Status($Status) {
     $state.Status = $Status
-    $state.Refreshed = Get-Date
+    $state.Checked = Get-Date
     if ($Status['docker']) { Set-Connection 'ready' '' '' }
     else { Set-Connection 'ready' "Docker does not work on this server: $($Status['docker_error'])" 'Try a_gain' }
     Update-Choices
@@ -724,7 +725,7 @@ function Set-Status($Status) {
 }
 
 function Update-Status {
-    $state.Refreshed = Get-Date
+    $state.Checked = Get-Date
     Add-Task $Remote 'Read-Status' @{ Server = Get-Server } {
         param($Result, $Problem, $Arguments)
         if ($Arguments.Server.name -ne (Get-Server).name) { return }
@@ -988,6 +989,10 @@ function Update-Jobs {
             return
         }
         Show-JobList $Result.jobs
+        if ($state.Status) {
+            $state.Status.jobs = @($Result.jobs | Where-Object { $_.state -eq 'running' })
+            Show-Status
+        }
         if ($Arguments.LogOf -eq $state.LogOf) { Show-Log $Result.log }
         if (-not @($Result.jobs | Where-Object { $_.mine -and $_.state -ne 'ended' })) { $Shared.StayOpen = $false }
     }
@@ -1145,9 +1150,9 @@ function Step-Window {
 
     # Look at the server now and then, if you look at the window.
     if (-not (Test-Ready) -or $state.Busy -or -not (Test-Idle $Remote) -or $ui.Window.WindowState -eq 'Minimized') { return }
-    $age = ((Get-Date) - $state.Refreshed).TotalSeconds
-    if ($ui.JobsTab.IsSelected -or $Shared.StayOpen) { if ($age -ge 15) { Update-Jobs } }
-    elseif ($age -ge 60) { Update-Status }
+    $now = Get-Date
+    if (($now - $state.Checked).TotalSeconds -ge 60) { Update-Status }
+    elseif (($ui.JobsTab.IsSelected -or $Shared.StayOpen) -and ($now - $state.Refreshed).TotalSeconds -ge 15) { Update-Jobs }
 }
 
 function Show-Page([string]$Text, [bool]$Buttons) {
@@ -1252,7 +1257,7 @@ $ui.Tabs.add_SelectionChanged({
     # The lists in the tabs send this too.
     if ($args[1].OriginalSource -eq $ui.Tabs -and $ui.JobsTab.IsSelected -and (Test-Ready) -and -not $state.Busy) { Update-Jobs }
 })
-$ui.JobsRefresh.add_Click({ Update-Jobs })
+$ui.JobsRefresh.add_Click({ Update-Status })
 $ui.Jobs.add_SelectionChanged({ Select-Job })
 $ui.JobFolder.add_Click({ Open-Results $ui.Jobs.SelectedItem.Job.place })
 $ui.StopJob.add_Click({ Stop-Chosen $false })

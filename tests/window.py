@@ -461,6 +461,7 @@ def test_jobs(study, deck):
           ["long1_ccx", "running"], ["long2_ccx", "running"], ["long3_ccx", "waiting"]]
           and re.fullmatch(r"\d+ (s|min)", rows[0][2]) and re.match(r"step 1, increment \d+, time ", rows[0][3])
           and re.fullmatch(r"long_[\d-]+\\long1", rows[0][4]) and rows[0][5] == "you")
+    check("the line about the server counts the same jobs", window.text("ServerText").endswith("3 jobs running"))
     window.shot("jobs-1-list")
     window.choose_job(3)
     text = wait("a text about this job", lambda: window.text("JobText"))
@@ -488,6 +489,7 @@ def test_jobs(study, deck):
     window.click("StopAll")
     window.answer("Stop all 2 jobs of this submission?", "Stop", "jobs-6-stop-all", details="long3_ccx, running")
     wait("no jobs", lambda: "No CalculiX jobs are running on bigserver" in window.text("JobsText"), 120)
+    check("no jobs in the line about the server either", window.text("ServerText").endswith("No jobs running"))
     window.shot("jobs-7-none")
     ends = server("cd /pool/jdoe/my*/long_*/; grep -ho 'ccx-job: .* after .*' long?/*.ccx.log; true")
     print(ends)
@@ -518,7 +520,7 @@ def test_other_server(window):
 
 
 def test_drop(window, study):
-    """Drag two decks from File Explorer to the window."""
+    """Drag a deck from File Explorer to the window, and choose two others with Browse."""
     subprocess.Popen(["explorer.exe", str(study)])
     handle = wait("File Explorer", lambda: windows("CabinetWClass", study.name))[0]
     screen = ctypes.windll.user32.GetSystemMetrics(0)
@@ -537,23 +539,32 @@ def test_drop(window, study):
     mouse.release(coords=end)
     win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
     wait("the decks of that folder", lambda: len(window.ticked()) == 8)
-    check("a deck that you drop is chosen", [name for name, state in window.ticked().items()
-                                             if state and not name.startswith("Convert")] == ["plate.inp"])
+    def chosen():
+        return [name for name, state in window.ticked().items() if state and not name.startswith("Convert")]
+    check("a deck that you drop is chosen", chosen() == ["plate.inp"])
+    window.click("Browse")
+    wait("the window to choose decks", lambda: windows("#32770", "Choose one or more decks"))
+    time.sleep(2)
+    photograph("browse")
+    send_keys('"beam.inp" "plate 2.inp"{ENTER}', with_spaces=True)
+    wait("two decks", lambda: window.text("Start") == "Start 2 jobs")
+    check("the decks from Browse are chosen", chosen() == ["beam.inp", "plate 2.inp"])
     window.close()
 
 
 def test_scaling(study):
-    """The window at 150 %, as on many laptops."""
-    ctypes.windll.user32.SystemParametersInfoW(0x009F, 2, None, 1)
-    time.sleep(3)
+    """The window at 125 and 150 %, as on many laptops."""
     try:
-        window = Window(str(study))
-        wait("DORX is ready", lambda: window.part("Start").is_enabled())
-        photograph("scaling-150")
-        send_keys("%j")
-        time.sleep(2)
-        photograph("scaling-150-jobs")
-        window.close()
+        for step, percent in (1, 125), (2, 150):
+            ctypes.windll.user32.SystemParametersInfoW(0x009F, step, None, 1)
+            time.sleep(3)
+            window = Window(str(study))
+            wait("DORX is ready", lambda: window.part("Start").is_enabled())
+            photograph(f"scaling-{percent}")
+            send_keys("%j")
+            time.sleep(2)
+            photograph(f"scaling-{percent}-jobs")
+            window.close()
     finally:
         ctypes.windll.user32.SystemParametersInfoW(0x009F, 0, None, 1)
 
