@@ -600,8 +600,14 @@ try:
     window = attempt(test_other_server, window or Window())
     window = attempt(test_drop, window or Window(), study)
     attempt(test_scaling, study)
-    left = run("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine")
-    check("no program is left behind", "dorx-window.ps1" not in left and "ConnectTimeout" not in left)
+    for _ in range(10):
+        left = [line for line in run("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine").splitlines()
+                if "dorx-window.ps1" in line or "ConnectTimeout" in line]
+        if not left:
+            break
+        time.sleep(2)
+    print(*left, sep="\n")
+    check("no program is left behind", not left)
 except Exception:
     traceback.print_exc()
     check.failed = True

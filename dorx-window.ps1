@@ -375,6 +375,7 @@ function Show-Question([string]$Text, [string]$Said, $Buttons, $Default) {
 </Window>
 '@
     $dialog.Window.Owner = $ui.Window
+    $dialog.Window.Icon = $ui.Window.Icon
     $dialog.Text.Text = $Text
     $dialog.Said.Text = (($Said -split "`n" | ForEach-Object { $_ -replace '^  ', '' }) -join "`n").Trim()
     if (-not $dialog.Said.Text) { $dialog.Said.Visibility = 'Collapsed' }
@@ -421,6 +422,7 @@ function Show-ViewerUse {
 </Window>
 '@
     $dialog.Window.Owner = $ui.Window
+    $dialog.Window.Icon = $ui.Window.Icon
     foreach ($use in $ViewerUses.Keys) {
         $text = New-Object Windows.Controls.TextBlock -Property @{ Text = $ViewerUses[$use]; TextWrapping = 'Wrap' }
         $choice = New-Object Windows.Controls.RadioButton -Property @{ Content = $text; Tag = $use; Margin = '0,3' }
@@ -1219,7 +1221,8 @@ $ui.Browse.add_Click({
     if ($chosen) { Open-Decks $browser.FileNames[0] $browser.FileNames }
 })
 $ui.All.add_Checked({ Set-AllDecks $true })
-$ui.All.add_Unchecked({ Set-AllDecks $false })
+# If only some are chosen, a click also ends here, and then chooses the others too.
+$ui.All.add_Unchecked({ Set-AllDecks ((Get-Chosen).Count -lt $state.Rows.Count) })
 function Set-AllDecks([bool]$Run) {
     if ($state.Filling) { return }
     $state.Filling = $true
