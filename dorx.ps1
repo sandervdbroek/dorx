@@ -13,11 +13,21 @@ $GitHub = 'https://github.com/sandervdbroek'
 # The viewer for the results. It has its own license, so it is not part of DORX: whoever may use
 # it gets it from its author. A new version has to be tested with frd2html of ccxdocker first.
 $Ccxview = @{
-    version = 'v0.2.11'
     url = 'https://github.com/BasemRajjoub/ccxview/releases/download/v0.2.11/ccxview-web.zip'
     zip_sha256 = 'acbb4ec94b3992c9a553d87415f41b5db037c3b102125f8e82faeceaaf4ca8f4'
     page_sha256 = 'eb0608eae524cf58f30c2e5c077f12162a405148b8e723dea49d0147884b081a'
+    license = 'https://github.com/BasemRajjoub/ccxview/blob/v0.2.11/LICENSE'
+    paid = 'https://ccxview.com/commercial/'
 }
+# What its license allows.
+$ViewerUses = [ordered]@{
+    '1' = 'Personal, non-commercial study, research or hobby'
+    '2' = 'A company with fewer than 100 people and less than about 1 million USD revenue a year'
+    '3' = 'Non-commercial work of a school, research institute, non-profit, charity or government'
+    '4' = 'Any work, if you have a paid license or permission from the author'
+}
+# Where you stop jobs, as the text at the end of a submission says it.
+$StopHint = 'double-click dorx.bat and type J,'
 if (-not $Config) { $Config = Join-Path $PSScriptRoot 'servers.ini' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 
@@ -445,6 +455,8 @@ fi
         $key, $value = $line -split '=', 2
         if ($key -eq 'job') { $status.jobs += $value } else { $status[$key] = $value }
     }
+    $load = [double]::Parse($status['load'], [Globalization.CultureInfo]::InvariantCulture)
+    $status['free'] = [Math]::Max(0, [int]$status['cpus'] - [int][Math]::Round($load))
     $status
 }
 
@@ -885,12 +897,9 @@ date = $(Get-Date -Format 'yyyy-MM-dd')
 function Read-ViewerUse {
     Write-Title '3D view'
     Write-Host '  Your browser can show the results in 3D with ccxview, by Basem Rajjoub. You can use it for:'
-    Write-Host '    1  Personal, non-commercial study, research or hobby'
-    Write-Host '    2  A company with fewer than 100 people and less than about 1 million USD revenue a year'
-    Write-Host '    3  Non-commercial work of a school, research institute, non-profit, charity or government'
-    Write-Host '    4  Any work, if you have a paid license or permission from the author'
-    Write-Host '  Paid license: https://ccxview.com/commercial/'
-    Write-Host "  With 1-4 you accept https://github.com/BasemRajjoub/ccxview/blob/$($Ccxview.version)/LICENSE"
+    foreach ($use in $ViewerUses.Keys) { Write-Host "    $use  $($ViewerUses[$use])" }
+    Write-Host "  Paid license: $($Ccxview.paid)"
+    Write-Host "  With 1-4 you accept $($Ccxview.license)"
     do {
         $answer = Read-Answer 'Which one applies to you (1-4), or N for no 3D view?' 'N'
     } while ($answer -notmatch '^([1-4]|n|no)$')
@@ -1124,6 +1133,7 @@ function Get-EmailText($Choices, [int]$Count) {
 }
 
 # Submit the decks. Choices is what Get-Choices returns, with the changes of the user.
+# Returns the folder with the results, as Windows sees it if possible.
 function Submit-Jobs($Session, $Server, $Status, $Decks, $Choices, $Email) {
     $address = $Choices.to
     $count = $Decks.Count
@@ -1216,21 +1226,26 @@ function Submit-Jobs($Session, $Server, $Status, $Decks, $Choices, $Email) {
     Write-Host "  Results  $shown"
     if ($viewer) { Write-Host '  3D view  *.html, next to each deck when it has ended' }
     Write-Host '  Logs     *.ccx.log, next to each deck'
-    Write-Host '  Stop     double-click dorx.bat and type J,'
+    Write-Host "  Stop     $StopHint"
     Write-Host "           or on the server: $stop"
     if ($address) { Write-Host "  Email    to $emailText" }
 
-    if ($stayOpen) {
-        Write-Note '  Keep this window open until everything has ended. Closing it stops the jobs.'
-        if ($stop -match '^kill (\d+)$') {
-            $wait = "while grep -qsa ccx-submit /proc/$($Matches[1])/cmdline; do sleep 2; done"
-        } else {
-            $wait = "$($stop -replace '^docker stop', 'docker wait'); " +
-                    "while pgrep -u `"`$(id -u)`" -f $(Quote "[.]ccx-submit/ccx-submit .*$($paths[-1])`$"); do sleep 2; done"
-        }
-        $null = Invoke-Remote $Session $wait
-        Write-Host '  Everything has ended.'
+    if ($stayOpen) { Wait-Submission $Session $stop $paths[-1] }
+    $shown
+}
+
+# Docker on some servers stops when you log out, so stay until everything has ended. Stop is the
+# command that stops the submission, and Path is its last deck.
+function Wait-Submission($Session, [string]$Stop, [string]$Path) {
+    Write-Note '  Keep this window open until everything has ended. Closing it stops the jobs.'
+    if ($Stop -match '^kill (\d+)$') {
+        $wait = "while grep -qsa ccx-submit /proc/$($Matches[1])/cmdline; do sleep 2; done"
+    } else {
+        $wait = "$($Stop -replace '^docker stop', 'docker wait'); " +
+                "while pgrep -u `"`$(id -u)`" -f $(Quote "[.]ccx-submit/ccx-submit .*$Path`$"); do sleep 2; done"
     }
+    $null = Invoke-Remote $Session $wait
+    Write-Host '  Everything has ended.'
 }
 
 # ------------------------------------------------------------- view and stop jobs
@@ -1281,8 +1296,9 @@ exit 0
         } elseif ($kind -eq 'running') {
             $container, $owner, $seconds, $progress, $path = $rest -split '\|', 5
             if (-not $progress) { $progress = 'no increment yet' }
+            $time = Format-Duration $seconds
             $running[$path] = @{ path = $path; state = 'running'; container = $container; mine = $owner -eq 'me'; queue = ''
-                                 text = "$(Format-Duration $seconds)  $progress" }
+                                 time = $time; progress = $progress; text = "$time  $progress" }
         } elseif ($kind -eq 'deck') {
             $queue, $end, $path = $rest -split '\|', 3
             if ($running.Contains($path)) {
@@ -1290,9 +1306,9 @@ exit 0
                 $job.queue = $queue
                 $running.Remove($path)
             } elseif ($end) {
-                $job = @{ path = $path; state = 'ended'; mine = $true; queue = $queue; text = $end }
+                $job = @{ path = $path; state = 'ended'; mine = $true; queue = $queue; time = ''; progress = $end; text = $end }
             } else {
-                $job = @{ path = $path; state = 'waiting'; mine = $true; queue = $queue; text = 'waiting' }
+                $job = @{ path = $path; state = 'waiting'; mine = $true; queue = $queue; time = ''; progress = ''; text = 'waiting' }
             }
             $jobs += $job
         }
@@ -1347,13 +1363,36 @@ function Watch-Jobs($Session, $Server, $Status, [bool]$CanSwitch) {
     }
 }
 
+# The folder of a job as Windows sees it, or else as the server sees it.
+function Get-JobPlace($Server, $Job) {
+    if (-not $Job.below -or -not $Server['windows_dir']) { return $Job.folder }
+    "$($Server['windows_dir'].TrimEnd('\'))\$($Job.below.Replace('/', '\'))"
+}
+
+# The jobs of the same submission that have not ended.
+function Get-Submission($Job, $Jobs) {
+    , @($Jobs | Where-Object { $Job.queue -and $_.queue -eq $Job.queue -and $_.state -ne 'ended' })
+}
+
+# Stop a job, or its whole submission. Returns $false if that did not work.
+function Stop-Jobs($Session, $Job, $Jobs, [bool]$Whole) {
+    if (-not $Whole) {
+        $script = "docker stop $(Quote $Job.container) >/dev/null"
+    } else {
+        # The process stops the jobs that run, and starts no others. It ends after its last email;
+        # until then, Get-Jobs would still show the others as waiting.
+        $waits = @((Get-Submission $Job $Jobs) | Where-Object { $_.state -eq 'running' } |
+            ForEach-Object { "docker wait $(Quote $_.container) >/dev/null 2>&1; " })
+        $alive = "grep -qs ccx-submit /proc/$($Job.queue)/cmdline"
+        $script = "$alive && kill $($Job.queue) || exit; $(-join $waits)" +
+                  "for i in {1..40}; do $alive || break; sleep 0.5; done; exit 0"
+    }
+    (Invoke-Remote $Session $script).Code -eq 0
+}
+
 function Show-Job($Session, $Server, $Job, $Jobs) {
     Write-Title $Job.name
-    $place = $Job.folder
-    if ($Job.below -and $Server['windows_dir']) {
-        $place = "$($Server['windows_dir'].TrimEnd('\'))\$($Job.below.Replace('/', '\'))"
-    }
-    Write-Host "  Folder  $place"
+    Write-Host "  Folder  $(Get-JobPlace $Server $Job)"
     if ($Job.state -eq 'running') {
         Write-Host '  The last lines of its log:'
         $log = Invoke-Remote $Session "tail -n 12 $(Quote "$($Job.path).ccx.log")"
@@ -1363,8 +1402,7 @@ function Show-Job($Session, $Server, $Job, $Jobs) {
         Write-Note '  This is a job of someone else, so you cannot stop it here.'
         return
     }
-    # The jobs of the same submission that have not ended.
-    $all = @($Jobs | Where-Object { $Job.queue -and $_.queue -eq $Job.queue })
+    $all = Get-Submission $Job $Jobs
     $answer = 'n'
     if ($Job.state -eq 'waiting') {
         if (Read-YesNo "This job has not started. Stop its whole submission, $($all.Count) job(s)?" $false) { $answer = 's' }
@@ -1376,14 +1414,7 @@ function Show-Job($Session, $Server, $Job, $Jobs) {
     if ($answer -eq 'n') { return }
 
     Write-Host '  Stopping. This can take a minute...'
-    if ($answer -eq 'j') {
-        $script = "docker stop $(Quote $Job.container) >/dev/null"
-    } else {
-        # The process stops the jobs that run, and starts no others.
-        $waits = @($all | Where-Object { $_.state -eq 'running' } | ForEach-Object { "docker wait $(Quote $_.container) >/dev/null 2>&1; " })
-        $script = "grep -qs ccx-submit /proc/$($Job.queue)/cmdline && kill $($Job.queue) || exit; $(-join $waits)exit 0"
-    }
-    if ((Invoke-Remote $Session $script).Code -eq 0) {
+    if (Stop-Jobs $Session $Job $Jobs ($answer -eq 's')) {
         Write-Host '  Stopped. The results up to now are still in the folder.' -ForegroundColor Green
     } else {
         Write-Note '  It could not be stopped. Perhaps it has just ended.'
@@ -1403,8 +1434,6 @@ function Open-Server($Servers, [string]$Last, [bool]$ShowStatus) {
             throw 'Stopped.'
         }
         $status = Get-ServerStatus $script:session $server
-        $load = [double]::Parse($status['load'], [Globalization.CultureInfo]::InvariantCulture)
-        $status['free'] = [Math]::Max(0, [int]$status['cpus'] - [int][Math]::Round($load))
         if ($ShowStatus) { Show-ServerStatus $status }
         if ($status['docker']) { return $server, $status }
         Write-Note "  Docker does not work on this server: $($status['docker_error'])"
@@ -1541,7 +1570,7 @@ try {
         foreach ($key in $changed.Keys) { $choices[$key] = $changed[$key] }
     }
     Save-Last $last $server.name $changed
-    Submit-Jobs $session $server $status $decks $choices $settings.email
+    $null = Submit-Jobs $session $server $status $decks $choices $settings.email
 } catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
     $exitCode = 1
