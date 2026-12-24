@@ -486,8 +486,8 @@ def test_jobs(study, deck):
     button.set_focus()
     wait("the keyboard is on the button", button.has_keyboard_focus)
     before = window.text("JobsText")
-    window.part("JobsRefresh").wrapper_object().iface_invoke.Invoke()  # a click would move the focus
-    wait("the jobs are refreshed", lambda: window.text("JobsText") not in ("", before))
+    # Not with the button, because that would get the keyboard.
+    wait("the jobs are refreshed by themselves", lambda: window.text("JobsText") not in ("", before))
     print("the keyboard is on", IUIA().iuia.GetFocusedElement().CurrentAutomationId)
     check("a refresh leaves the keyboard on the same button", button.has_keyboard_focus())
     window.click("JobFolder")
