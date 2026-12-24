@@ -58,6 +58,8 @@ linux_dir = /pool/jdoe
 
 def run(*command, **options):
     """Run a program without a console window, which would come in front of DORX. Returns its output."""
+    if "input" not in options:
+        options["stdin"] = subprocess.DEVNULL  # the one of this program is gone after reading a console
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             creationflags=subprocess.CREATE_NO_WINDOW, **options)
     text = result.stdout.decode("utf-8", "replace")
@@ -131,12 +133,15 @@ class Window:
     def part(self, name):
         return self.window.child_window(auto_id=name)
 
+    def sees(self, name):
+        part = self.part(name)
+        return part.exists() and part.wrapper_object().is_visible()
+
     def text(self, name):
         """What a part shows, or '' if you do not see it."""
-        part = self.part(name)
-        if not part.exists():
+        if not self.sees(name):
             return ""
-        part = part.wrapper_object()
+        part = self.part(name).wrapper_object()
         if name in ("Log", "JobLog"):
             return part.iface_text.DocumentRange.GetText(-1).replace("\r", "\n")
         if part.element_info.control_type == "Edit":
@@ -294,7 +299,7 @@ def test_update():
     script.write_bytes(script.read_bytes().replace(b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000"))
     (old / "servers.ini").write_text("[one]\nhost = my-own-server\nlinux_dir = nothing\n")
     window = Window(str(TESTS / "My study"), program=old / "dorx-window.bat", title="^DORX v9.10$")
-    text = wait("the new window has read the settings", lambda: window.part("Retry").exists() and window.text("ProblemText"))
+    text = wait("the new window has read the settings", lambda: window.sees("Retry") and window.text("ProblemText"))
     check("it updates itself, and explains a mistake in the settings",
           (old / "version.txt").read_text().strip() == version and "linux_dir in [one] must start with" in text)
     window.shot("update")
@@ -305,7 +310,7 @@ def test_update():
 def test_login(password):
     """A new server: first change your mind, then answer yes and give the password."""
     window = Window()
-    text = wait("the window explains what is wrong", lambda: window.part("Retry").exists() and window.text("ProblemText"))
+    text = wait("the window explains what is wrong", lambda: window.sees("Retry") and window.text("ProblemText"))
     check("missing settings are explained", "Copy servers.ini.example" in text)
     window.shot("no-settings")
     (DORX / "servers.ini").write_text(SETTINGS)
@@ -386,7 +391,7 @@ def test_submit(window, study):
     window.shot("submit-5-ready")
 
     window.click("Start")
-    if window.part("Warning").exists():
+    if window.sees("Warning"):
         window.answer("Start anyway?", "Start")
     window.answer("Download it (about 70 MB)?", "Yes", "submit-6-image", details="The Docker image is not on the server")
     said = window.answer("Run these decks anyway", "Run anyway", "submit-7-warnings", limit=300, details="gave warnings")
@@ -405,7 +410,7 @@ def test_submit(window, study):
     check("each deck has results in its own folder", len({file.parent for file in folder.glob("*/*.frd")}) == 4)
     check("it used the chosen solver", "spooles" in server("cat /pool/jdoe/my*/My_study_*/*/*.ccx.log").lower())
     check("each job has a page with its results", len(list(folder.glob("*/*.html"))) == 4)
-    return folder
+    window.close()
 
 
 def test_jobs(study, deck):
@@ -434,7 +439,7 @@ def test_jobs(study, deck):
     window.box("a 3D view for your browser").click_input()
     window.part("OneEmail").wrapper_object().click_input()
     send_keys("%e^aothers@example.com%a")
-    if window.part("Warning").exists():
+    if window.sees("Warning"):
         window.answer("Start anyway?", "Start")
     wait("the conversion", lambda: window.dialogs("DORX") or window.text("Activity").startswith("Started."), 300)
     if window.dialogs("DORX"):
@@ -458,7 +463,7 @@ def test_jobs(study, deck):
     window.choose_job(3)
     text = wait("a text about this job", lambda: window.text("JobText"))
     check("you cannot stop the job of someone else", rows[3][0] == "engine" and rows[3][5] == "someone else"
-          and "someone else" in text and not window.part("StopJob").is_enabled() and not window.part("StopAll").exists())
+          and "someone else" in text and not window.part("StopJob").is_enabled() and not window.sees("StopAll"))
     window.shot("jobs-2-other")
     server("docker rm --force other")
 
@@ -507,6 +512,7 @@ def test_other_server(window):
     wait("DORX connects again by itself", lambda: "No CalculiX jobs" in window.text("JobsText") and not window.text("LoginText"))
     check("it repairs a broken connection", True)
     send_keys("%s")
+    return window
 
 
 def test_drop(window, study):
@@ -531,6 +537,7 @@ def test_drop(window, study):
     wait("the decks of that folder", lambda: len(window.ticked()) == 8)
     check("a deck that you drop is chosen", [name for name, state in window.ticked().items()
                                              if state and not name.startswith("Convert")] == ["plate.inp"])
+    window.close()
 
 
 def test_scaling(study):
@@ -549,38 +556,54 @@ def test_scaling(study):
         ctypes.windll.user32.SystemParametersInfoW(0x009F, 0, None, 1)
 
 
-keep = None
+def attempt(test, *arguments):
+    """Run a part of the test. If it fails, the other parts can still say something."""
+    print(f"--- {test.__name__}", flush=True)
+    try:
+        return test(*arguments)
+    except Exception:
+        traceback.print_exc()
+        check(test.__name__, False)
+        photograph(f"failure-{test.__name__}")
+        for handle in windows("HwndWrapper", "DORX|3D view"):
+            try:
+                Desktop(backend="uia").window(handle=handle).print_control_identifiers(depth=9)
+            except Exception as error:
+                print(error)
+        # Start with a clean screen again.
+        run("powershell.exe", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | "
+            "Where-Object { $_.CommandLine -like '*-File*dorx-window.ps1*' -or $_.Name -eq 'ssh.exe' } | "
+            "ForEach-Object { Stop-Process -Force -Id $_.ProcessId -ErrorAction SilentlyContinue }")
+        return None
+
+
 for handle in windows("", "Welcome to Windows Subsystem for Linux"):
     win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
+keep = None
 try:
-    test_update()
+    attempt(test_update)
     password = secrets.token_hex(8)
     tests = run("wsl.exe", "-d", DISTRO, "--", "wslpath", TESTS.as_posix()).strip()
     print(server(f"bash '{tests}/server.sh' {password}"))
     # WSL stops when nothing from Windows runs in it.
-    keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"], creationflags=subprocess.CREATE_NO_WINDOW)
+    keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"], stdin=subprocess.DEVNULL,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
     work = pathlib.Path(tempfile.mkdtemp()).resolve()
     study = work / "My study"
     shutil.copytree(TESTS / "My study", study)
-    window = test_login(password)
-    test_submit(window, study)
-    window.close()
-    window = test_jobs(study, (study / "beam.inp").read_text())
-    test_other_server(window)
-    test_drop(window, study)
-    window.close()
-    test_scaling(study)
+    window = attempt(test_login, password)
+    if window:
+        attempt(test_submit, window, study)
+    window = attempt(test_jobs, study, (study / "beam.inp").read_text())
+    window = attempt(test_other_server, window or Window())
+    window = attempt(test_drop, window or Window(), study)
+    attempt(test_scaling, study)
     left = run("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine")
     check("no program is left behind", "dorx-window.ps1" not in left and "ConnectTimeout" not in left)
 except Exception:
     traceback.print_exc()
     check.failed = True
     photograph("failure")
-    print([(win32gui.GetClassName(handle), win32gui.GetWindowText(handle)) for handle in windows("", "")])
-    try:
-        Desktop(backend="uia").window(title_re="^DORX", top_level_only=True).print_control_identifiers(depth=9)
-    except Exception as error:
-        print(error)
 finally:
     if keep:
         keep.terminate()

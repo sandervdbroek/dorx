@@ -526,17 +526,17 @@ $ui = New-Window @'
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                   </Grid.RowDefinitions>
-                  <Label Content="_Threads per job" Target="{Binding ElementName=Threads}" Margin="0,0,12,0"/>
+                  <Label Content="_Threads per job" Target="{Binding ElementName=Threads}" Margin="0,0,12,6"/>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
                     <TextBox x:Name="Threads" Width="60" MaxLength="4"
                              ToolTip="How many CPUs each job uses. More threads make a large model faster, but a small one hardly."/>
                     <TextBlock x:Name="ThreadsOf" VerticalAlignment="Center" Margin="8,0,0,0"/>
                   </StackPanel>
-                  <Label Grid.Row="1" Content="Jobs at the same ti_me" Target="{Binding ElementName=Parallel}" Margin="0,0,12,0"/>
+                  <Label Grid.Row="1" Content="Jobs at the same ti_me" Target="{Binding ElementName=Parallel}" Margin="0,0,12,6"/>
                   <ComboBox Grid.Row="1" Grid.Column="1" x:Name="Parallel" Width="60" HorizontalAlignment="Left" MinHeight="26" Margin="0,0,0,6"
                             VerticalContentAlignment="Center" ToolTip="Every job needs its own memory. With 1, the jobs run one after another."/>
                   <TextBlock Grid.Row="2" Grid.ColumnSpan="2" x:Name="Warning" TextWrapping="Wrap" Foreground="#A04000" Margin="0,0,0,8"/>
-                  <Label Grid.Row="3" Content="S_olver" Target="{Binding ElementName=Solver}"/>
+                  <Label Grid.Row="3" Content="S_olver" Target="{Binding ElementName=Solver}" Margin="0,0,0,8"/>
                   <ComboBox Grid.Row="3" Grid.Column="1" x:Name="Solver" Width="130" HorizontalAlignment="Left" MinHeight="26" Margin="0,0,0,8"
                             VerticalContentAlignment="Center" ToolTip="MUMPS is normally the best. If a job fails or gives strange results, try another one."/>
                   <TextBlock Grid.Row="4" Text="Also make" Margin="0,1,0,0"/>
@@ -545,7 +545,7 @@ $ui = New-Window @'
                     <TextBlock x:Name="ViewText" Text="Only for non-commercial work." Foreground="#A04000" TextWrapping="Wrap" Margin="18,1,0,0"/>
                     <CheckBox x:Name="Paraview" Content="files for _ParaView" Margin="0,5,0,0"/>
                   </StackPanel>
-                  <Label Grid.Row="5" Content="_Email to" Target="{Binding ElementName=Email}"/>
+                  <Label Grid.Row="5" Content="_Email to" Target="{Binding ElementName=Email}" Margin="0,0,0,4"/>
                   <TextBox Grid.Row="5" Grid.Column="1" x:Name="Email" Margin="0,0,0,4" ToolTip="Leave this empty if you do not want an email."/>
                   <StackPanel Grid.Row="6" Grid.Column="1" x:Name="Emails">
                     <RadioButton x:Name="EachEmail" Content="when each job ends"/>
