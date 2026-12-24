@@ -253,6 +253,8 @@ def explorer_shows(name):
     found = wait(f"File Explorer shows {name}", lambda: windows("CabinetWClass", re.escape(name)), 30)
     for handle in found:
         win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
+    # It can be in front of DORX, and would then get the next click.
+    wait("File Explorer closes", lambda: not any(win32gui.IsWindow(handle) for handle in found))
     return True
 
 
@@ -479,6 +481,12 @@ def test_jobs(study, deck):
     log = wait("the log", lambda: window.text("JobLog"))
     check("it shows the end of the log", len(log.splitlines()) > 5)
     window.shot("jobs-3-log")
+    button = window.part("StopJob").wrapper_object()
+    button.set_focus()
+    before = window.text("JobsText")
+    window.part("JobsRefresh").wrapper_object().iface_invoke.Invoke()  # a click would move the focus
+    wait("the jobs are refreshed", lambda: window.text("JobsText") not in ("", before))
+    check("a refresh leaves the keyboard on the same button", button.has_keyboard_focus())
     window.click("JobFolder")
     check("File Explorer shows the folder of the job", explorer_shows("long1"))
     window.click("StopJob")
