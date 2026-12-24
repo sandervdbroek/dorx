@@ -1344,6 +1344,21 @@ function Watch-Jobs($Session, $Server, $Status, [bool]$CanSwitch) {
     }
 }
 
+# Stop a job, or its whole submission if All has the jobs of that. Returns $false if it did not work.
+function Stop-Jobs($Session, $Job, $All) {
+    if (-not $All) {
+        $script = "docker stop $(Quote $Job.container) >/dev/null"
+    } else {
+        # The process stops the jobs that run, and starts no others. It ends after its last email;
+        # until then, Get-Jobs would still show the others as waiting.
+        $waits = @($All | Where-Object { $_.state -eq 'running' } | ForEach-Object { "docker wait $(Quote $_.container) >/dev/null 2>&1; " })
+        $alive = "grep -qs ccx-submit /proc/$($Job.queue)/cmdline"
+        $script = "$alive && kill $($Job.queue) || exit; $(-join $waits)" +
+                  "for i in {1..40}; do $alive || break; sleep 0.5; done; exit 0"
+    }
+    (Invoke-Remote $Session $script).Code -eq 0
+}
+
 function Show-Job($Session, $Server, $Job, $Jobs) {
     Write-Title $Job.name
     $place = $Job.folder
@@ -1373,14 +1388,8 @@ function Show-Job($Session, $Server, $Job, $Jobs) {
     if ($answer -eq 'n') { return }
 
     Write-Host '  Stopping. This can take a minute...'
-    if ($answer -eq 'j') {
-        $script = "docker stop $(Quote $Job.container) >/dev/null"
-    } else {
-        # The process stops the jobs that run, and starts no others.
-        $waits = @($all | Where-Object { $_.state -eq 'running' } | ForEach-Object { "docker wait $(Quote $_.container) >/dev/null 2>&1; " })
-        $script = "grep -qs ccx-submit /proc/$($Job.queue)/cmdline && kill $($Job.queue) || exit; $(-join $waits)exit 0"
-    }
-    if ((Invoke-Remote $Session $script).Code -eq 0) {
+    if ($answer -eq 'j') { $all = @() }
+    if (Stop-Jobs $Session $Job $all) {
         Write-Host '  Stopped. The results up to now are still in the folder.' -ForegroundColor Green
     } else {
         Write-Note '  It could not be stopped. Perhaps it has just ended.'
