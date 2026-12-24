@@ -13,7 +13,6 @@ $GitHub = 'https://github.com/sandervdbroek'
 # The viewer for the results. It has its own license, so it is not part of DORX: whoever may use
 # it gets it from its author. A new version has to be tested with frd2html of ccxdocker first.
 $Ccxview = @{
-    version = 'v0.2.11'
     url = 'https://github.com/BasemRajjoub/ccxview/releases/download/v0.2.11/ccxview-web.zip'
     zip_sha256 = 'acbb4ec94b3992c9a553d87415f41b5db037c3b102125f8e82faeceaaf4ca8f4'
     page_sha256 = 'eb0608eae524cf58f30c2e5c077f12162a405148b8e723dea49d0147884b081a'
