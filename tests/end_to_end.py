@@ -46,6 +46,9 @@ windows_dir = {POOL}
 
 
 START = "Submit decks (S), or see and stop your jobs (J)? [S]"
+OVERVIEW = "Enter to start, a number to change something, or Q to quit"
+# The numbers in the overview, with one server.
+DECKS, THREADS, SOLVER, VIEW, PARAVIEW, EMAIL = "123456"
 
 
 def server(command, user="root"):
@@ -76,14 +79,14 @@ def dorx(arguments, steps, limit=240, program=DORX / "dorx.bat"):
 
     A question that starts with ? is not always asked."""
     # ConPTY draws a screen, so read the text from a terminal that understands it.
-    screen = pyte.Screen(160, 150)
+    screen = pyte.Screen(160, 250)
     stream = pyte.Stream(screen)
     # Quotes around several arguments of cmd /c get lost, and so does the exit code of a .bat
     # that ends with exit /b, so use a file for the command.
     start = pathlib.Path(tempfile.gettempdir()) / "start.cmd"
     start.write_text("@call " + " ".join(f'"{part}"' for part in (program, *arguments))
                      + "\n@exit %errorlevel%\n")
-    process = winpty.PtyProcess.spawn(["cmd.exe", "/c", str(start)], dimensions=(150, 160))
+    process = winpty.PtyProcess.spawn(["cmd.exe", "/c", str(start)], dimensions=(250, 160))
 
     def read():
         try:
@@ -223,22 +226,25 @@ try:
     # A folder with several decks, a new server and a password.
     screen, code = dorx([str(study)], [
         ("Decks to run, such as 2 or 1,3-5 [all]", ""),
-        ("Convert them to CalculiX? [Y/n]", ""),
         ("continue connecting (yes/no/[fingerprint])?", "yes"),
         ("password:", password),
+        ("or N for no 3D view? [N]", "3"),
+        ("Only for non-commercial work. [y/N]", "y"),
+        (OVERVIEW, THREADS),
         ("Threads per job", ""),
         ("How many at the same time", "2"),
         ("?Do it anyway? [y/N]", "y"),
-        ("Solver (mumps, spooles or iterative) [mumps]", ""),
-        ("or N for no 3D view? [N]", "3"),
-        ("Only for non-commercial work. [y/N]", "y"),
-        ("or N for none", ""),
-        ("or one when all have ended (A)? [E]", ""),
+        (OVERVIEW, ""),
         ("Download it (about 70 MB)? [Y/n]", ""),
         ("approximate what CalculiX does not have (A)? [N]", "y"),
     ])
     print(screen)
     check("the jobs have started", "Started 4 jobs, at most 2 at the same time" in screen and code == 0)
+    check("the overview shows the choices", re.search(r"^  1  Decks     4 selected, \d to convert from Abaqus$", screen, re.M)
+          and "  2  Threads   1 each, one job after another\n" in screen
+          and "  2  Threads   1 each, 2 jobs at the same time\n" in screen
+          and "  4  3D view   yes, this is non-commercial work\n" in screen and "  5  ParaView  yes\n" in screen
+          and "  6  Email     me@example.com, when each job ends\n" in screen)
     check("Windows can see the results folder", "This PC cannot see" not in screen)
     check("the viewer goes to the server", "ccxview.html  100%" in screen and (DORX / "ccxview.html").exists())
     check("files that are no decks are left out", screen.count("Left out:") == 4)
@@ -277,12 +283,16 @@ try:
     screen, code = dorx([], [
         (START, ""),
         ("or the path of another deck or folder [all]", f'"{alone / "one.inp"}"'),
-        ("Convert it to CalculiX? [Y/n]", ""),
-        ("Threads (1-", ""),
+        (OVERVIEW, SOLVER),
         ("Solver (mumps, spooles or iterative) [mumps]", "nothing"),
         ("Solver (mumps, spooles or iterative) [mumps]", "iter"),
-        ("Only for non-commercial work. [y/N]", "n"),
+        (OVERVIEW, VIEW),
+        (OVERVIEW, EMAIL),
         ("or N for none", "you@example.com"),
+        (OVERVIEW, DECKS),
+        ("or the path of another deck or folder [all]", ""),
+        ("Convert it to CalculiX? [Y/n]", ""),
+        (OVERVIEW, ""),
         (f"The server has Docker image v0.9. Download {version}", ""),
         ("Remove them to save disk space? [Y/n]", ""),
         ("approximate what CalculiX does not have (A)? [N]", "y"),
@@ -300,7 +310,9 @@ try:
           and "ccx-mumps:busy" in images and not {"ccx-mumps:v0.8", "<none>:<none>"} & set(images))
     server("docker rm busy; docker rmi ccx-mumps:busy")
     check("one deck has started", "Started one_ccx on wsl" in screen and code == 0)
-    check("commercial work has no 3D view", "3D view  " not in screen and "make a page" not in screen)
+    check("it suggests what was changed before", screen.count("  4  3D view   yes, this is non-commercial work\n") == 2
+          and "  3  Solver    ITERATIVE\n" in screen)
+    check("commercial work has no 3D view", "3D view  *.html" not in screen and "make a page" not in screen)
     check("it shows what the conversion left out", "*DAMAGE INITIATION" in screen)
     mail = wait_for_mail("one_ccx finished")
     check("it used the chosen solver",
@@ -322,11 +334,9 @@ try:
     screen, code = dorx([], [
         (START, ""),
         ("or the path of another deck or folder [all]", ""),
-        ("Convert it to CalculiX? [Y/n]", ""),
-        ("Threads (1-", ""),
-        ("Solver (mumps, spooles or iterative) [mumps]", ""),
+        (OVERVIEW, VIEW),
         ("Only for non-commercial work. [y/N]", "y"),
-        ("or N for none", ""),
+        (OVERVIEW, ""),
         (f", which DORX did not download. Download {version} (about 70 MB)? [Y/n]", "n"),
         ("approximate what CalculiX does not have (A)? [N]", "a"),
         ("Run it like this? [y/N]", "y"),
@@ -335,6 +345,9 @@ try:
     check("it asks about an image that was loaded by hand, and remembers a no",
           re.search(r"has a Docker image from 20\d\d-\d\d-\d\d, which", screen)
           and server("cat ~jdoe/.ccx-submit/*.version").strip() == f"kept {version}")
+    # The settings have changed since, so the earlier choices do not count.
+    check("a change in servers.ini starts afresh", "  3  Solver    MUMPS\n" in screen and "  4  3D view   no\n" in screen
+          and "  6  Email     me@example.com, when it has ended\n" in screen)
     check("it approximates a Riks step", "[APPROX] *STATIC, RIKS" in screen and code == 0)
     check("the server already has the viewer", "ccxview.html  100%" not in screen and "Downloading ccxview" not in screen)
     # The random line between the parts of the email can look like an encoded character.
@@ -356,14 +369,15 @@ try:
             "*Static\n1., 1., 1e-05, 1.", "*Static, direct\n1e-06, 1."))
     screen, code = dorx([str(long)], [
         ("Decks to run, such as 2 or 1,3-5 [all]", ""),
-        ("Convert them to CalculiX? [Y/n]", ""),
+        (OVERVIEW, THREADS),
         ("Threads per job", ""),
         ("How many at the same time", "2"),
         ("?Do it anyway? [y/N]", "y"),
-        ("Solver (mumps, spooles or iterative) [mumps]", ""),
-        ("?Only for non-commercial work. [y/N]", "n"),
+        (OVERVIEW, VIEW),
+        (OVERVIEW, EMAIL),
         ("or N for none", ""),
         ("or one when all have ended (A)? [E]", "a"),
+        (OVERVIEW, ""),
         ("?approximate what CalculiX does not have (A)? [N]", "y"),
     ])
     print(screen)
@@ -400,6 +414,6 @@ try:
 finally:
     keep.terminate()
     os.remove(DORX / "servers.ini")
-    for name in "ccxview.html", "ccxview.txt", "not this one.inp":
+    for name in "ccxview.html", "ccxview.txt", "last.xml", "not this one.inp":
         (DORX / name).unlink(missing_ok=True)
 sys.exit(1 if check.failed else 0)

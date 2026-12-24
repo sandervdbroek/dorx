@@ -3,6 +3,8 @@ servers.ini
 # ccxview, which DORX downloads, and your answer about its license.
 ccxview.html
 ccxview.txt
+# What you changed at earlier submissions.
+last.xml
 .DS_Store
 __pycache__/
 zip/

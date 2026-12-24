@@ -10,6 +10,8 @@ function Check($Name, $Ok) {
 }
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
 $null = New-Item -ItemType Directory $folder
+$deck = @{ name = 'x' }
+Check 'loading the functions leaves $deck free for other use' ($deck -is [hashtable] -and -not (Test-Path variable:Load))
 
 $session = Connect-Server @{ name = 'test'; host = '127.0.0.1'; user = 'jdoe'; port = '2222' }
 $result = Invoke-Remote $session "echo 'a b'; printf 'caf\303\251'; exit 7"
@@ -105,17 +107,18 @@ function Read-Host([string]$Question) {
 }
 function Choose([string]$Setting, [string[]]$Answers) {
     $script:answers = @($Answers)
-    $script:lines = @(Select-Viewer $Setting 6>&1)
+    $script:lines = @(Switch-View $Setting $false 6>&1)
+    if ($script:lines[-1] -eq $true) { $script:lines += @(Get-ViewerPage $Setting 6>&1) } else { $script:lines[-1] = '' }
     if ($script:answers.Count) { "too few questions"; return }
     "$($script:lines[-1])"
 }
 $page = Join-Path $folder 'ccxview.html'
 $notes = Join-Path $folder 'ccxview.txt'
 $today = Get-Date -Format 'yyyy-MM-dd'
-Check 'viewer = no asks nothing' ((Choose 'no' @()) -eq '')
 Check 'a viewer in the settings asks nothing' ((Choose 'my viewer.html' @()) -eq 'my viewer.html')
 Check 'Enter means no 3D view' ((Choose '' @('')) -eq '' -and -not (Test-Path $page))
-Check 'N is remembered' ((Choose '' @()) -eq '' -and (Get-Content $notes) -contains 'use = n')
+Check 'N is remembered, but you can change it' ((Get-ViewerUse) -eq 'n' -and (Choose '' @('N')) -eq '')
+Check 'switching it off asks nothing' (-not (Switch-View '' $true))
 Remove-Item $notes
 Check 'commercial work gets no 3D view and no download' ((Choose '' @('5', '3', '')) -eq '' -and -not (Test-Path $page))
 $good = $Ccxview.zip_sha256
@@ -138,9 +141,9 @@ Check 'nothing is left behind' (-not (Get-ChildItem $folder -Filter *.new) -and
     -not (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'dorx-*'))
 
 # The questions about the email.
-function Ask-Email([string]$Default, [int]$Count, [string[]]$Answers) {
+function Ask-Email([string]$Default, [int]$Count, [string[]]$Answers, [bool]$One) {
     $script:answers = @($Answers)
-    $address, $oneEmail = Read-Email $Default $Count
+    $address, $oneEmail = Read-Email $Default $One $Count
     if ($script:answers.Count) { 'too few questions' } else { "$address|$oneEmail" }
 }
 Check 'one deck has one question' ((Ask-Email 'a@b.nl' 1 @('')) -ceq 'a@b.nl|False')
@@ -148,6 +151,68 @@ Check 'an email for each of several jobs is the default' ((Ask-Email 'a@b.nl' 3 
     $script:question -like '*(E)*(A)*`[E`]*')
 Check 'one email for all jobs' ((Ask-Email 'a@b.nl' 3 @('wrong', 'c@d.nl', 'x', 'a')) -ceq 'c@d.nl|True')
 Check 'no email asks nothing more' ((Ask-Email 'a@b.nl' 3 @('n')) -ceq '|False' -and (Ask-Email '' 3 @('')) -ceq '|False')
+Check 'one email for all jobs is suggested again' ((Ask-Email 'a@b.nl' 3 @('', '') $true) -ceq 'a@b.nl|True')
+
+# What DORX suggests: servers.ini, then earlier choices, then the free CPUs.
+$servers = @(@{ name = 'big'; threads = '8'; solver = 'mumps'; paraview = 'no'; linux_dir = '/a' },
+             @{ name = 'small'; threads = '4'; solver = 'spooles'; paraview = 'yes'; linux_dir = '/b'; viewer = 'no' })
+$quiet = @{ cpus = '16'; free = 16 }
+function Suggest($Server, $Status, $Changed) {
+    $choices = Get-Choices $Server $Status @{ to = 'a@b.nl' } (Read-Last) $Changed
+    "$(foreach ($key in 'threads', 'parallel', 'solver', 'view', 'paraview', 'to', 'one_email') { $choices[$key] })"
+}
+Remove-Item (Join-Path $folder 'last.xml') -ErrorAction SilentlyContinue
+Save-ViewerUse '3'
+Check 'the first suggestions' ((Suggest $servers[0] $quiet @{}) -ceq '8 1 mumps False False a@b.nl False')
+Check 'the settings of another server' ((Suggest $servers[1] $quiet @{}) -ceq '4 1 spooles False True a@b.nl False')
+Save-Last (Read-Last) 'big' @{ threads = 6; parallel = 2; solver = 'iterative'; view = $true; to = 'c@d.nl'; one_email = $true }
+Save-Last (Read-Last) 'big' @{ paraview = $true }
+Check 'earlier choices are suggested again' ((Suggest $servers[0] $quiet @{}) -ceq '6 2 iterative True True c@d.nl True')
+Check 'also the server' ((Read-Last).server -eq 'big')
+Check 'but not for another server' ((Suggest $servers[1] $quiet @{}) -ceq '4 1 spooles False True a@b.nl False')
+Check 'a change now comes first' ((Suggest $servers[0] $quiet @{ solver = 'mumps'; to = '' }) -ceq '6 2 mumps True True  True')
+Check 'fewer jobs at the same time on a busy server' ((Suggest $servers[0] @{ free = 11 } @{}) -clike '6 1 *')
+Check 'fewer threads on a busy server' ((Suggest $servers[0] @{ free = 3 } @{}) -clike '3 1 *')
+Check 'one thread on a full server' ((Suggest $servers[0] @{ free = 0 } @{}) -clike '1 1 *')
+Remove-Item $notes
+Check 'no 3D view without an answer about ccxview' ((Suggest $servers[0] $quiet @{}) -clike '6 2 iterative False *')
+foreach ($use in '1', '2', '4') {
+    Save-ViewerUse $use
+    Check "a 3D view for use $use" ((Suggest $servers[1] $quiet @{ view = $true }) -clike '* True True *' -and
+        (Get-Choices $servers[0] $quiet @{} @{ servers = @{} } @{}).view)
+}
+(Get-Item $Config).LastWriteTime = (Get-Date).AddMinutes(1)
+Check 'a change in servers.ini starts afresh' ((Suggest $servers[0] $quiet @{}) -ceq '8 1 mumps True False a@b.nl False')
+(Get-Item $Config).LastWriteTime = (Get-Date).AddMinutes(-1)
+[IO.File]::WriteAllText((Join-Path $folder 'last.xml'), 'broken')
+Check 'a damaged file with choices is ignored' ((Suggest $servers[0] $quiet @{}) -ceq '8 1 mumps True False a@b.nl False')
+
+# The overview.
+Save-ViewerUse '3'
+$abaqus = @{ name = 'beam'; abaqus = $true }
+$plain = @{ name = 'plate'; abaqus = $false }
+$choices = @{ threads = 4; parallel = 3; solver = 'mumps'; view = $true; paraview = $false; to = 'a@b.nl'; one_email = $false }
+function See($Decks, [bool]$CanSwitch) {
+    @(Get-Overview $servers[0] @{ cpus = '16'; free = 12 } $Decks $choices $CanSwitch | ForEach-Object { "$($_[0]): $($_[1])" }) -join '; '
+}
+Check 'the overview of one deck' ((See @($abaqus) $false) -ceq ('Decks: beam.inp, to convert from Abaqus; Threads: 4; ' +
+    'Solver: MUMPS; 3D view: yes, this is non-commercial work; ParaView: no; Email: a@b.nl, when it has ended'))
+$choices.view = $false
+Check 'the overview of two decks' ((See @($abaqus, $plain) $true) -ceq ('Decks: 2 selected, 1 to convert from Abaqus; ' +
+    'Server: big, about 12 of 16 CPUs free; Threads: 4 each, 2 jobs at the same time; Solver: MUMPS; 3D view: no; ' +
+    'ParaView: no; Email: a@b.nl, when each job ends'))
+$choices.parallel = 1; $choices.one_email = $true
+Check 'one after another, and one email' ((See @($plain, $plain) $false) -clike (
+    'Decks: 2 selected; Threads: 4 each, one job after another; *Email: a@b.nl, when all have ended'))
+$choices.to = ''
+Check 'no email' ((See @($plain) $false) -clike 'Decks: plate.inp; *Email: none')
+function Change([string[]]$Answers) {
+    $script:answers = @($Answers)
+    try { $line = Read-Overview @(@('Decks', 'x'), @('Threads', '4')) 6>$null } catch { $line = $_.Exception.Message }
+    if ($script:answers.Count) { 'too few questions' } else { "$line" }
+}
+Check 'Enter starts, a number changes, Q stops' ((Change @('')) -ceq '' -and (Change @('0', '3', 'x', '2')) -ceq 'Threads' -and
+    (Change @('q')) -ceq 'Stopped.')
 
 # Which decks DORX starts with.
 foreach ($name in 'decks/a.inp', 'decks/b.inp', 'other/one.inp', 'none/readme.txt') {
