@@ -630,45 +630,46 @@ def attempt(test, *arguments):
         return None
 
 
-for handle in windows("", "Welcome to Windows Subsystem for Linux"):
-    win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
-keep = None
-try:
-    attempt(test_update)
-    password = secrets.token_hex(8)
-    tests = run("wsl.exe", "-d", DISTRO, "--", "wslpath", TESTS.as_posix()).strip()
-    print(server(f"bash '{tests}/server.sh' {password}"))
-    # WSL stops when nothing from Windows runs in it.
-    keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"], stdin=subprocess.DEVNULL,
-                            creationflags=subprocess.CREATE_NO_WINDOW)
-    work = pathlib.Path(tempfile.mkdtemp()).resolve()
-    study = work / "My study"
-    shutil.copytree(TESTS / "My study", study)
-    window = attempt(test_login, password)
-    if window:
-        attempt(test_submit, window, study)
-    window = attempt(test_jobs, study, (study / "beam.inp").read_text())
-    if window:
-        window = attempt(test_approximate, window)
-    window = attempt(test_other_server, window or Window())
-    window = attempt(test_drop, window or Window(), study)
-    attempt(test_scaling, study)
-    for _ in range(10):
-        left = [line for line in run("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine").splitlines()
-                if "dorx-window.ps1" in line or "ConnectTimeout" in line]
-        if not left:
-            break
-        time.sleep(2)
-    print(*left, sep="\n")
-    check("no program is left behind", not left)
-except Exception:
-    traceback.print_exc()
-    check.failed = True
-    photograph("failure")
-finally:
-    if keep:
-        keep.terminate()
-    for name in "servers.ini", "ccxview.html", "ccxview.txt", "last.xml":
-        (DORX / name).unlink(missing_ok=True)
-sys.stdout.flush()
-sys.exit(1 if check.failed else 0)
+if __name__ == "__main__":
+    for handle in windows("", "Welcome to Windows Subsystem for Linux"):
+        win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
+    keep = None
+    try:
+        attempt(test_update)
+        password = secrets.token_hex(8)
+        tests = run("wsl.exe", "-d", DISTRO, "--", "wslpath", TESTS.as_posix()).strip()
+        print(server(f"bash '{tests}/server.sh' {password}"))
+        # WSL stops when nothing from Windows runs in it.
+        keep = subprocess.Popen(["wsl.exe", "-d", DISTRO, "--", "sleep", "infinity"], stdin=subprocess.DEVNULL,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        work = pathlib.Path(tempfile.mkdtemp()).resolve()
+        study = work / "My study"
+        shutil.copytree(TESTS / "My study", study)
+        window = attempt(test_login, password)
+        if window:
+            attempt(test_submit, window, study)
+        window = attempt(test_jobs, study, (study / "beam.inp").read_text())
+        if window:
+            window = attempt(test_approximate, window)
+        window = attempt(test_other_server, window or Window())
+        window = attempt(test_drop, window or Window(), study)
+        attempt(test_scaling, study)
+        for _ in range(10):
+            left = [line for line in run("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine").splitlines()
+                    if "dorx-window.ps1" in line or "ConnectTimeout" in line]
+            if not left:
+                break
+            time.sleep(2)
+        print(*left, sep="\n")
+        check("no program is left behind", not left)
+    except Exception:
+        traceback.print_exc()
+        check.failed = True
+        photograph("failure")
+    finally:
+        if keep:
+            keep.terminate()
+        for name in "servers.ini", "ccxview.html", "ccxview.txt", "last.xml":
+            (DORX / name).unlink(missing_ok=True)
+    sys.stdout.flush()
+    sys.exit(1 if check.failed else 0)

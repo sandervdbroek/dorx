@@ -13,11 +13,16 @@ jobs:
   screenshots:
     runs-on: windows-2025
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [console, window]
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Install Ubuntu in WSL
+        timeout-minutes: 8  # it normally takes one or two, but can hang
         run: |
           "[wsl2]`nprocessors=4" | Set-Content "$HOME\.wslconfig"
           wsl --install Ubuntu-24.04 --no-launch
@@ -25,12 +30,12 @@ jobs:
       - name: Take the screenshots
         shell: bash
         run: |
-          pip install --quiet pywin32 pillow
+          pip install --quiet pywin32 pillow pywinauto
           powershell -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' >/dev/null || true
           bash make-zip.sh && mkdir /c/dorx-manual && 7z x -bso0 dorx.zip -o/c/dorx-manual
-          python manual/screenshots.py 'C:\dorx-manual\dorx' shots
+          python manual/screenshots.py 'C:\dorx-manual\dorx' shots ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.part }}
           path: shots
