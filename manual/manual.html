@@ -140,30 +140,39 @@ S
 
 <div class="step"><h2><b>1</b>Drop the deck on DORX</h2>
 <p>Drag <code>cantilever.inp</code> with the mouse and drop it on <code>dorx.bat</code>. If Windows warns you about a file from the internet, check that it is <code>dorx.bat</code> and let it run.</p>
-<p>DORX asks a few questions. Its suggestion is between square brackets: <b>press <kbd>Enter</kbd> to accept it</b>. For a yes or no question, the capital letter is the suggestion.</p>
-<figure class="shot console"><img src="images/first-1-start.png" alt="DORX starts and shows the deck"><figcaption>DORX has recognized a CalculiX deck. It does not need converting, so press <kbd>Enter</kbd> for No.</figcaption></figure></div>
+<p>When DORX asks something, its suggestion is between square brackets: <b>press <kbd>Enter</kbd> to accept it</b>. For a yes or no question, the capital letter is the suggestion.</p>
+<figure class="shot console"><img src="images/first-1-start.png" alt="DORX starts and shows the deck"><figcaption>DORX has recognized a CalculiX deck, which does not need converting. It then asks for the server.</figcaption></figure></div>
 <div class="step"><h2><b>2</b>Choose a server and log in</h2>
 <p>Type the number of the server. The first time, SSH does not know the server yet: type <code>yes</code>. Then type your password. <b>Nothing appears while you type it</b>, not even dots. That is normal.</p>
 <figure class="shot console"><img src="images/first-2-new-server.png" alt="The first connection to a server"><figcaption>The first connection to a server. The question about the key comes only once.</figcaption></figure></div>
-<div class="step"><h2><b>3</b>Choose the threads and the solver</h2>
-<p>DORX shows how busy the server is. More threads make a large model faster, but a small one hardly. Leave some free CPUs for others. DORX warns you if you ask for more than are free.</p>
-<p>Then DORX asks for the <b>solver</b>, the part of CalculiX that solves the equations. Press <kbd>Enter</kbd> for MUMPS. Chapter 9 says when another one helps.</p>
-<figure class="shot console"><img src="images/first-3-threads.png" alt="The load of the server and the number of threads"><figcaption>With several servers, you can type <kbd>S</kbd> here to try another one.</figcaption></figure></div>
-<div class="step"><h2><b>4</b>Choose the 3D view</h2>
-<p>DORX can make a page that shows the results in 3D in your browser. It uses <b>ccxview</b>, made by Basem Rajjoub, which is free for some uses only. The first time, DORX asks which use applies to you, and then downloads it.</p>
-<figure class="shot console"><img src="images/first-4-viewer.png" alt="The question about ccxview"><figcaption>With <kbd>3</kbd>, DORX asks for each submission if the work is non-commercial. A paid project for a company usually is not.</figcaption></figure></div>
-<div class="step"><h2><b>5</b>Email, and the Docker image</h2>
-<p>Press <kbd>Enter</kbd> to get an email when the job has ended. The first time on a server, DORX offers to download the Docker image with CalculiX. Press <kbd>Enter</kbd> again. This happens once, until there is a new version.</p>
-<figure class="shot console"><img src="images/first-4-image.png" alt="DORX offers to download the image"></figure></div>
+<div class="step"><h2><b>3</b>Choose if you want a 3D view</h2>
+<p>DORX can make a page that shows the results in 3D in your browser. It uses <b>ccxview</b>, made by Basem Rajjoub, which is free for some uses only. The first time, DORX asks which use applies to you.</p>
+<figure class="shot console"><img src="images/first-3-viewer.png" alt="The question about ccxview"><figcaption>With <kbd>3</kbd>, the 3D view is only for non-commercial work. A paid project for a company usually is not.</figcaption></figure></div>
+<div class="step"><h2><b>4</b>Check the overview</h2>
+<p>DORX shows how busy the server is, and then everything it is going to do. <b>Press <kbd>Enter</kbd> to start.</b> To change something first, type its number. DORX remembers what you change and suggests it again next time.</p>
+<figure class="shot console"><img src="images/first-4-overview.png" alt="The load of the server and the overview"><figcaption>Here, the number of threads was changed to 2.</figcaption></figure>
+<table>
+<tr><th>Line</th><th>What you can change</th></tr>
+<tr><td>Decks</td><td>Which decks to run, and whether to convert them from Abaqus.</td></tr>
+<tr><td>Server</td><td>Another server, if you have more than one.</td></tr>
+<tr><td>Threads</td><td>How many CPUs each job uses. More threads make a large model faster, but a small one hardly. Leave some free CPUs for others. DORX warns you if you ask for more than are free.</td></tr>
+<tr><td>Solver</td><td>The part of CalculiX that solves the equations. MUMPS is normally the best. Chapter 9 says when another one helps.</td></tr>
+<tr><td>3D view</td><td>On or off. If it says <i>this is non-commercial work</i>, check that this is true for this job.</td></tr>
+<tr><td>ParaView</td><td>On or off: also convert the results for the program ParaView.</td></tr>
+<tr><td>Email</td><td>Where the email goes, or no email.</td></tr>
+</table></div>
+<div class="step"><h2><b>5</b>Download the Docker image</h2>
+<p>The first time on a server, DORX offers to download the Docker image with CalculiX. Press <kbd>Enter</kbd>. This happens once, until there is a new version.</p>
+<figure class="shot console"><img src="images/first-5-image.png" alt="DORX offers to download the image"></figure></div>
 <div class="step"><h2><b>6</b>Started</h2>
 <p>The job now runs on the server. You can close the window.</p>
-<figure class="shot console"><img src="images/first-5-started.png" alt="The job has started"><figcaption>DORX shows where the results will be and how to stop the job.</figcaption></figure></div>
+<figure class="shot console"><img src="images/first-6-started.png" alt="The job has started"><figcaption>DORX shows where the results will be and how to stop the job.</figcaption></figure></div>
 
 <h1>Look at the results</h1>
 <p>You get an email when the job has ended. It says whether it finished, how long it took, how much memory it needed, which files there are and which errors there were. Click the folder to open it, or the 3D view to see the results at once. If your mail program does not open these links, copy the path into File Explorer.</p>
 <div class="mail"><div><b>Subject:</b> {{MAIL_SUBJECT}}</div><pre>{{MAIL}}</pre></div>
 <p style="font-size:8.8pt;color:#56646f">The email about the example, slightly shortened.</p>
-<figure class="shot"><img style="width:62%" src="images/first-6-results.png" alt="The results in File Explorer"><figcaption>The folder of the job, with the date and time in its name: year, month, day, then hours, minutes and seconds. You never overwrite old results.</figcaption></figure>
+<figure class="shot"><img style="width:62%" src="images/first-7-results.png" alt="The results in File Explorer"><figcaption>The folder of the job, with the date and time in its name: year, month, day, then hours, minutes and seconds. You never overwrite old results.</figcaption></figure>
 <table>
 <tr><th>File</th><th>What is in it</th></tr>
 <tr><td><code>cantilever.html</code></td><td><b>The results in 3D.</b> Double-click it. It is there if you chose the 3D view.</td></tr>
@@ -208,14 +217,14 @@ S
 <li>Files that belong to another deck, such as a shared material, are left out of the list but are sent along.</li>
 </ul>
 <div class="step"><h2>One after another, or at the same time?</h2>
-<p>With <code>1</code> the jobs run one after another. With <code>2</code> or more, that many run together, <b>each with its own threads and its own memory</b>. DORX counts the CPUs for you, but cannot know how much memory your models need. If you are not sure, run one first and look at <i>Peak memory</i> in the email.</p>
-<figure class="shot"><img src="images/several-3-parallel.png" alt="The question how many jobs run at the same time"></figure></div>
+<p>In the overview, choose <i>Threads</i>. DORX then also asks how many jobs run at the same time. With <code>1</code> the jobs run one after another. With <code>2</code> or more, that many run together, <b>each with its own threads and its own memory</b>. DORX counts the CPUs for you, but cannot know how much memory your models need. If you are not sure, run one first and look at <i>Peak memory</i> in the email.</p>
+<figure class="shot"><img src="images/several-3-overview.png" alt="The overview of several decks"></figure></div>
 <div class="step"><p>All decks of a submission share one folder with the date and time, and each deck has its own subfolder in it.</p>
-<p>You get <b>an email when each job ends</b>. With many decks you may prefer one email when all have ended. DORX asks: press <kbd>Enter</kbd> for an email per job, or type <kbd>A</kbd> for one email, which looks like this:</p>
+<p>You get <b>an email when each job ends</b>. With many decks you may prefer one email when all have ended. Choose <i>Email</i> in the overview and type <kbd>A</kbd>. That email looks like this:</p>
 <div class="mail"><div><b>Subject:</b> {{MAILS_SUBJECT}}</div><pre>{{MAILS}}</pre></div></div>
 
 <h1>Abaqus decks</h1>
-<p>DORX recognizes Abaqus decks and offers to convert them. The conversion happens on the server and does not change your own file. The new deck is called <code>bracket_ccx.inp</code>, next to a report, <code>bracket_ccx.log</code>. Several decks are converted at the same time, if the server has room for it.</p>
+<p>DORX recognizes Abaqus decks and converts them, unless you change that under <i>Decks</i> in the overview. The conversion happens on the server and does not change your own file. The new deck is called <code>bracket_ccx.inp</code>, next to a report, <code>bracket_ccx.log</code>. Several decks are converted at the same time, if the server has room for it.</p>
 <p>If everything could be converted, the job starts without further questions. If not, DORX shows what is wrong and asks what to do:</p>
 <figure class="shot"><img src="images/several-4-warning.png" alt="A warning about a load that is not converted"><figcaption>This deck puts a pressure on a surface "Top" that does not exist. Without this warning, you would get results without that load.</figcaption></figure>
 <table>
@@ -304,14 +313,16 @@ ccxview, the 3D viewer: <a href="https://github.com/BasemRajjoub/ccxview">github
 <tr><td>Run the decks in the DORX folder</td><td>Double-click <code>dorx.bat</code> and press <kbd>Enter</kbd>.</td></tr>
 <tr><td>See or stop my jobs</td><td>Double-click <code>dorx.bat</code> and type <kbd>J</kbd>.</td></tr>
 <tr><td>Accept a suggestion</td><td>Press <kbd>Enter</kbd>.</td></tr>
+<tr><td>Change something before the start</td><td>Type its number in the overview.</td></tr>
 <tr><td>Choose some of the decks</td><td>Type for example <code>1,3-5</code>.</td></tr>
-<tr><td>Try another server</td><td>Type <kbd>S</kbd> when DORX asks for the threads.</td></tr>
-<tr><td>Try another solver</td><td>Type <code>spooles</code> or <code>iterative</code> when DORX asks for the solver.</td></tr>
-<tr><td>Stop DORX before it starts a job</td><td>Press <kbd>Ctrl</kbd> + <kbd>C</kbd>, or close the window.</td></tr>
-<tr><td>Not get an email</td><td>Type <kbd>N</kbd> when DORX asks for the address.</td></tr>
+<tr><td>Try another server</td><td>Choose <i>Server</i> in the overview.</td></tr>
+<tr><td>Try another solver</td><td>Choose <i>Solver</i> in the overview.</td></tr>
+<tr><td>Stop DORX before it starts a job</td><td>Type <kbd>Q</kbd> in the overview, or close the window.</td></tr>
+<tr><td>Not get an email</td><td>Choose <i>Email</i> in the overview and type <kbd>N</kbd>.</td></tr>
 <tr><td>Approximate a deck</td><td>Type <kbd>A</kbd> when DORX shows the warnings of the conversion.</td></tr>
 <tr><td>See the results</td><td>Click the 3D view in the email, or double-click the <code>.html</code> file.</td></tr>
 <tr><td>Answer again about the 3D view</td><td>Delete <code>ccxview.txt</code> in the DORX folder.</td></tr>
+<tr><td>Forget what I changed before</td><td>Delete <code>last.xml</code> in the DORX folder. A change in <code>servers.ini</code> does the same.</td></tr>
 <tr><td>Find out why a job failed</td><td>Look for <code>*ERROR</code> in the <code>.ccx.log</code> file.</td></tr>
 </table>
 <h2>All settings in servers.ini</h2>
@@ -322,7 +333,7 @@ ccxview, the 3D viewer: <a href="https://github.com/BasemRajjoub/ccxview">github
 <tr><td><code>decks_dir</code></td><td>Where DORX looks for decks if you double-click it. Without this, that is the DORX folder. It goes under <code>[defaults]</code>.</td></tr>
 <tr><td><code>threads</code></td><td>The number of threads to suggest. DORX suggests fewer if the server is busy.</td></tr>
 <tr><td><code>solver</code></td><td>The solver to suggest: <code>mumps</code>, <code>spooles</code> or <code>iterative</code>.</td></tr>
-<tr><td><code>viewer</code></td><td><code>no</code> turns off the 3D view and the questions about it.</td></tr>
+<tr><td><code>viewer</code></td><td><code>no</code> suggests no 3D view, and DORX does not ask which use applies to you.</td></tr>
 <tr><td><code>paraview</code></td><td><code>yes</code> also converts the results for ParaView.</td></tr>
 <tr><td><code>memory</code></td><td>The most memory per job, such as <code>60g</code>. Not every server supports this.</td></tr>
 <tr><td><code>image_file</code></td><td>Where the Docker image is kept on the server.</td></tr>

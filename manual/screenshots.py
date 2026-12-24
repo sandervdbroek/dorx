@@ -28,6 +28,9 @@ OUT.mkdir(parents=True, exist_ok=True)
 DISTRO = "Ubuntu-24.04"
 PASSWORD = "manual-only"
 COLUMNS, ROWS = 102, 25
+OVERVIEW = "or Q to quit"
+# The numbers in the overview, with several servers.
+THREADS, EMAIL = "3", "7"
 
 
 def server(command):
@@ -237,20 +240,19 @@ try:
     # The first job: the example, a new server and no image yet.
     wait_until_idle()
     dorx = Console(str(DORX / "example" / "cantilever.inp"))
-    dorx.answer("from Abaqus anyway? [y/N]", "", "first-1-start")
-    dorx.answer("Number [1]", "1")
+    dorx.answer("Number [1]", "1", "first-1-start")
     dorx.answer("(yes/no/[fingerprint])?", "yes", "first-2-new-server")
     dorx.answer("password:", PASSWORD)
-    dorx.answer("Threads (1-", "2", "first-3-threads")
-    dorx.answer("Solver (", "")
     dorx.answer("or N for no 3D view? [N]", "3")
-    dorx.answer("Only for non-commercial work. [y/N]", "y", "first-4-viewer")
-    dorx.answer("or N for none", "")
-    dorx.answer("Download it (about 70 MB)? [Y/n]", "", "first-4-image")
-    dorx.finish("first-5-started")
+    dorx.answer("Only for non-commercial work. [y/N]", "y", "first-3-viewer")
+    dorx.answer(OVERVIEW, THREADS)
+    dorx.answer("Threads (1-", "2")
+    dorx.answer(OVERVIEW, "", "first-4-overview")
+    dorx.answer("Download it (about 70 MB)? [Y/n]", "", "first-5-image")
+    dorx.finish("first-6-started")
     wait_for_mail("cantilever finished")
     folder = next(pathlib.Path(r"X:\jdoe\calculix").glob("cantilever_*"))
-    explorer(folder, "first-6-results")
+    explorer(folder, "first-7-results")
     shutil.copytree(folder, OUT / "cantilever")
 
     # A folder with several decks, some of them from Abaqus.
@@ -260,15 +262,15 @@ try:
     wait_until_idle()
     dorx = Console(str(study))
     dorx.answer("Decks to run, such as 2 or 1,3-5 [all]", "", "several-2-list")
-    dorx.answer("Convert them to CalculiX? [Y/n]", "")
     dorx.answer("Number [1]", "")
     dorx.answer("password:", PASSWORD)
-    dorx.answer("Threads per job", "1")
-    dorx.answer("How many at the same time", "2", "several-3-parallel")
-    dorx.answer("Solver (", "")
-    dorx.answer("Only for non-commercial work. [y/N]", "y")
+    dorx.answer(OVERVIEW, EMAIL)
     dorx.answer("or N for none", "")
     dorx.answer("or one when all have ended (A)? [E]", "a")
+    dorx.answer(OVERVIEW, THREADS)
+    dorx.answer("Threads per job", "1")
+    dorx.answer("How many at the same time", "2")
+    dorx.answer(OVERVIEW, "", "several-3-overview")
     dorx.answer("approximate what CalculiX does not have (A)? [N]", "n", "several-4-warning")
     dorx.finish("several-5-started")
     wait_for_mail("3 of 3 jobs finished")
@@ -283,17 +285,12 @@ try:
         "*Static\n1., 1., 1e-05, 1.", "*Static, direct\n1e-05, 1.")
     for thickness in 2, 3, 4:
         (brackets / f"bracket_{thickness}mm.inp").write_text(deck)
+    wait_until_idle()
     dorx = Console(str(brackets))
     dorx.answer("Decks to run, such as 2 or 1,3-5 [all]", "")
-    dorx.answer("Convert them to CalculiX? [Y/n]", "")
     dorx.answer("Number [1]", "")
     dorx.answer("password:", PASSWORD)
-    dorx.answer("Threads per job", "1")
-    dorx.answer("How many at the same time", "2")
-    dorx.answer("Solver (", "")
-    dorx.answer("Only for non-commercial work. [y/N]", "y")
-    dorx.answer("or N for none", "")
-    dorx.answer("or one when all have ended (A)? [E]", "")
+    dorx.answer(OVERVIEW, "")
     dorx.finish("jobs-0-started")
     time.sleep(45)
     dorx = Console()

@@ -3,10 +3,11 @@
 DOcker Runner for calculiX: submit CalculiX jobs from Windows to a Linux server, step
 by step.
 
-Drop a folder with decks on `dorx.bat`. DORX asks which decks to run, on which server,
-with how many threads, and one after another or at the same time. It shows how busy the
-server is, converts Abaqus decks, uploads everything and starts the jobs. You get an
-email with a link to the results when each job ends.
+Drop a folder with decks on `dorx.bat`. DORX asks which decks to run and on which server,
+and shows how busy that server is. One overview then has everything it is going to do. Press
+Enter to start, or change something first, such as the number of threads. DORX converts
+Abaqus decks, uploads everything and starts the jobs. You get an email with a link to the
+results when each job ends.
 
 New to CalculiX, Docker or DORX? Read the [user manual](manual/DORX%20manual.pdf). It has
 screenshots of every step and a list of the Abaqus features that work.
@@ -46,6 +47,10 @@ folder. If you double-click `dorx.bat` and press Enter, it lists the decks in th
 in `decks_dir` from the settings, and you can choose from those or type another path. You can close
 the window when the jobs have started.
 
+- **Overview.** Type the number of a line to change it. DORX remembers what you change, for each
+  server, and suggests it again next time. It suggests fewer threads if the server is busy. The
+  choices are in `last.xml`, next to `servers.ini`. They no longer count after a change in
+  `servers.ini`.
 - **Which decks.** Files without `*STEP`, files that another deck includes, and decks
   that were converted from another deck in the list are left out. DORX says which and why.
 - **Included files** are uploaded too. They must be in the deck's folder or below it and
@@ -66,8 +71,8 @@ the window when the jobs have started.
   and the email links to it. The viewer is [ccxview](https://github.com/BasemRajjoub/ccxview) by
   Basem Rajjoub, which is not part of DORX and has its own license. The first time, DORX asks which
   use applies to you and then downloads it from its GitHub release. It is free for personal use, for
-  small companies and for the non-commercial work of institutions. In that last case DORX asks for
-  each submission whether the work is non-commercial. Other work needs a
+  small companies and for the non-commercial work of institutions. In that last case the overview
+  says that the work is non-commercial. Switch the 3D view off there if it is not. Other work needs a
   [paid license](https://ccxview.com/commercial/). Your answer is in `ccxview.txt`, next to
   `servers.ini`. Delete that file to answer again.
 - **ParaView.** With `paraview = yes`, DORX also converts the results for
@@ -80,8 +85,8 @@ the window when the jobs have started.
   which you cannot stop.
 - **Password.** You enter it once per submission, because everything uses one connection.
   With an SSH key you do not enter it at all.
-- **Email.** With several decks, DORX asks if you want an email when each job ends, which is the
-  default, or one email when all have ended.
+- **Email.** With several decks, you get an email when each job ends. Under Email in the overview
+  you can choose one email when all have ended.
 - **Link in the email.** Some mail programs, such as Outlook on the web, do not open
   links to folders. Copy the path into File Explorer instead.
 - **Rootless Docker** stops when you log out. DORX offers to change that. If the server
@@ -96,7 +101,7 @@ the window when the jobs have started.
 | `decks_dir` | Where DORX looks for decks if you start it without one. The default is the DORX folder. This setting goes under `[defaults]`. |
 | `threads` | Number of threads per job to suggest. It suggests fewer if the server is busy. |
 | `solver` | Solver to suggest: `mumps`, `spooles` or `iterative`. |
-| `viewer` | `no` turns off the 3D view and its questions. You can also give the place of your own `ccxview.html`. DORX then asks nothing, so check its license yourself. |
+| `viewer` | `no` suggests no 3D view, and DORX does not ask which use of ccxview applies to you. You can also give the place of your own `ccxview.html`. DORX then asks nothing, so check its license yourself. |
 | `paraview` | `yes` also converts the results for ParaView. The default is `no`. |
 | `image_file` | Where the Docker image is kept on the server. |
 | `unload_image` | `yes` removes the image from Docker when your last job has ended. It is loaded again when needed. |
