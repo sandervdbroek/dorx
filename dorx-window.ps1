@@ -31,6 +31,15 @@ namespace Dorx {
         [DllImport("user32.dll")]
         static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
 
+        [DllImport("user32.dll")] static extern void mouse_event(int flags, int x, int y, int data, IntPtr extra);
+
+        // Windows only allows this right after input, so give it a mouse event that does nothing.
+        // Without that, DORX can open behind the window from which you start it.
+        public static void ToFront(IntPtr window) {
+            mouse_event(0, 0, 0, 0, IntPtr.Zero);
+            SetForegroundWindow(window);
+        }
+
         // DORX itself has no console. A program that starts now gets this one, and keeps it
         // after FreeConsole. So closing it ends that program, and not DORX.
         public static IntPtr OpenConsole(string title, string text) {
@@ -50,7 +59,7 @@ namespace Dorx {
                 int x = (a.Left + a.Right - b.Right + b.Left) / 2, y = (a.Top + a.Bottom - b.Bottom + b.Top) / 2;
                 SetWindowPos(console, IntPtr.Zero, Math.Max(x, 0), Math.Max(y, 0), 0, 0, 1);
             }
-            SetForegroundWindow(console);
+            ToFront(console);
         }
 
         public static void HideConsole(IntPtr console) { ShowWindow(console, 0); }
@@ -687,7 +696,7 @@ function Connect-Chosen([bool]$Ask) {
         param($Result, $Problem, $Arguments)
         $name = $Arguments.Server.name
         if ($name -ne (Get-Server).name) { return }  # you chose another one
-        if ($Arguments.Ask) { $null = $ui.Window.Activate() }
+        if ($Arguments.Ask) { [Dorx.Native]::ToFront($Shared.Window) }
         if ($Problem -and $Arguments.Ask) {
             Set-Connection 'question' "$Problem Was your password right, and did you leave the black window open?" 'Lo_g in...'
         } elseif ($Problem) {
@@ -1263,10 +1272,10 @@ $ui.Window.add_Closing({
     $args[1].Cancel = -not $close
 })
 $ui.Window.add_SourceInitialized({ $Shared.Window = (New-Object Windows.Interop.WindowInteropHelper $ui.Window).Handle })
-$ui.Window.add_Loaded({
+$ui.Window.add_ContentRendered({
     # dorx-window.bat starts PowerShell minimized, to hide its console.
     $ui.Window.WindowState = 'Normal'
-    $null = $ui.Window.Activate()
+    [Dorx.Native]::ToFront($Shared.Window)
 })
 $ui.Window.Dispatcher.add_UnhandledException({
     $args[1].Handled = $true

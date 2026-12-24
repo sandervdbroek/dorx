@@ -126,6 +126,7 @@ class Window:
         os.startfile(program, arguments=subprocess.list2cmdline(arguments), cwd=program.parent)
         self.handle = wait(f"a window {title}", lambda: windows(r"HwndWrapper", title), 90)[0]
         self.window = Desktop(backend="uia").window(handle=self.handle)
+        wait("the window is in front", lambda: win32gui.GetForegroundWindow() == self.handle, 20)
 
     def part(self, name):
         return self.window.child_window(auto_id=name)
@@ -293,7 +294,7 @@ def test_update():
     script.write_bytes(script.read_bytes().replace(b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000"))
     (old / "servers.ini").write_text("[one]\nhost = my-own-server\nlinux_dir = nothing\n")
     window = Window(str(TESTS / "My study"), program=old / "dorx-window.bat", title="^DORX v9.10$")
-    text = wait("the new window has read the settings", lambda: window.text("ProblemText"))
+    text = wait("the new window has read the settings", lambda: window.part("Retry").exists() and window.text("ProblemText"))
     check("it updates itself, and explains a mistake in the settings",
           (old / "version.txt").read_text().strip() == version and "linux_dir in [one] must start with" in text)
     window.shot("update")
@@ -304,7 +305,7 @@ def test_update():
 def test_login(password):
     """A new server: first change your mind, then answer yes and give the password."""
     window = Window()
-    text = wait("the window explains what is wrong", lambda: window.text("ProblemText"))
+    text = wait("the window explains what is wrong", lambda: window.part("Retry").exists() and window.text("ProblemText"))
     check("missing settings are explained", "Copy servers.ini.example" in text)
     window.shot("no-settings")
     (DORX / "servers.ini").write_text(SETTINGS)
@@ -576,7 +577,6 @@ except Exception:
     check.failed = True
     photograph("failure")
     print([(win32gui.GetClassName(handle), win32gui.GetWindowText(handle)) for handle in windows("", "")])
-    print(run("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process).CommandLine"))
     try:
         Desktop(backend="uia").window(title_re="^DORX", top_level_only=True).print_control_identifiers(depth=9)
     except Exception as error:
