@@ -165,7 +165,9 @@ class Window:
         return self.window.child_window(title=title, control_type="CheckBox").wrapper_object()
 
     def ticked(self):
-        return {box.element_info.name: box.get_toggle_state() for box in self.part("Decks").descendants(control_type="CheckBox")}
+        """The check boxes in the list of decks, and which of them are on."""
+        return {box.element_info.name: box.get_toggle_state()
+                for box in self.window.wrapper_object().descendants(control_type="CheckBox") if ".inp" in box.element_info.name}
 
     def dialogs(self, title):
         return [handle for handle in windows("HwndWrapper", f"^{title}$") if win32gui.GetWindow(handle, win32con.GW_OWNER) == self.handle]
@@ -526,8 +528,8 @@ def test_drop(window, study):
     item = wait("the deck in File Explorer", lambda: explorer.child_window(title_re="^plate(.inp)?$", control_type="ListItem").wrapper_object())
     middle = item.rectangle().mid_point()
     start = (item.rectangle().left + 40, middle.y)
-    target = window.part("Decks").wrapper_object().rectangle()
-    end = (target.left + 60, target.top + 20)
+    above = window.part("All").wrapper_object().rectangle()
+    end = (above.left + 60, above.bottom + 40)
     mouse.press(coords=start)
     for step in range(1, 21):
         mouse.move(coords=tuple(int(a + (b - a) * step / 20) for a, b in zip(start, end)))
@@ -572,8 +574,8 @@ def attempt(test, *arguments):
                 print(error)
         # Start with a clean screen again.
         run("powershell.exe", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | "
-            "Where-Object { $_.CommandLine -like '*-File*dorx-window.ps1*' -or $_.Name -eq 'ssh.exe' } | "
-            "ForEach-Object { Stop-Process -Force -Id $_.ProcessId -ErrorAction SilentlyContinue }")
+            "Where-Object { $_.ProcessId -ne $PID -and ($_.CommandLine -like '*dorx-window.ps1*' -or $_.Name -eq 'ssh.exe') } | "
+            "ForEach-Object { Stop-Process -Force -Id $_.ProcessId -ErrorAction SilentlyContinue }; exit 0")
         return None
 
 
