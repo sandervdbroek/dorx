@@ -304,6 +304,9 @@ function Receive-Result($Session, [string]$Mark, [switch]$Show) {
        Text = $lines.ToArray() -join "`n" }
 }
 
+# The window replaces this function, because it has no console for the questions of ssh.
+function Start-Ssh([Diagnostics.ProcessStartInfo]$Start) { [Diagnostics.Process]::Start($Start) }
+
 function Connect-Server($Server) {
     foreach ($key in 'host', 'user', 'port') {
         if ($Server[$key] -and $Server[$key] -notmatch '^\w[\w.@:-]*$') {
@@ -323,7 +326,7 @@ function Connect-Server($Server) {
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.StandardOutputEncoding = $Utf8
-    $process = [Diagnostics.Process]::Start($start)
+    $process = Start-Ssh $start
     $session = @{ Process = $process; Input = $process.StandardInput.BaseStream }
     $mark = 'ready-' + [Guid]::NewGuid().ToString('N')
     try {
