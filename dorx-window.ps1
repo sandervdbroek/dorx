@@ -921,6 +921,7 @@ function Enable-View {
 
 function Start-Submission {
     if ($state.TooMany -and -not (Show-Question "$($state.TooMany) Start anyway?" '' @(@('Start', $true), @('Cancel', $false)) $false)) { return }
+    Set-Visible $ui.Results $false
     Set-Busy $true
     $Shared.Activity = 'Reading the decks...'
     Update-Start
