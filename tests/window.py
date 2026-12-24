@@ -26,6 +26,7 @@ import win32gui
 from PIL import ImageGrab
 from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
+from pywinauto.uia_defines import IUIA
 
 TESTS = pathlib.Path(__file__).resolve().parent
 DORX = pathlib.Path(sys.argv[1]).resolve()
@@ -483,9 +484,11 @@ def test_jobs(study, deck):
     window.shot("jobs-3-log")
     button = window.part("StopJob").wrapper_object()
     button.set_focus()
+    wait("the keyboard is on the button", button.has_keyboard_focus)
     before = window.text("JobsText")
     window.part("JobsRefresh").wrapper_object().iface_invoke.Invoke()  # a click would move the focus
     wait("the jobs are refreshed", lambda: window.text("JobsText") not in ("", before))
+    print("the keyboard is on", IUIA().iuia.GetFocusedElement().CurrentAutomationId)
     check("a refresh leaves the keyboard on the same button", button.has_keyboard_focus())
     window.click("JobFolder")
     check("File Explorer shows the folder of the job", explorer_shows("long1"))

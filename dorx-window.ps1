@@ -1076,26 +1076,27 @@ function Show-Log([string]$Text) {
 
 function Show-JobButtons {
     $row = $ui.Jobs.SelectedItem
+    $title = 'The end of the log'
+    $text = ''
+    $stop = $false
+    $all = 0
+    if ($row) {
+        $job = $row.Job
+        $title += " of $($job.name)"
+        if (-not $job.mine) { $text = 'You cannot stop the job of someone else.' }
+        elseif (-not $state.Stopping -and $job.state -ne 'ended') {
+            $stop = $job.state -eq 'running'
+            $all = (Get-Submission $job $state.Jobs).Count
+            if (-not $stop) { $text = 'This job has not started yet.' }
+        }
+    } elseif ($state.JobRows.Count) { $text = 'Choose a job to see its log or to stop it.' }
+    # Change each button once: one that goes off and on again loses the keyboard.
     $ui.JobFolder.IsEnabled = [bool]$row
-    $ui.StopJob.IsEnabled = $false
-    Set-Visible $ui.StopAll $false
-    $ui.JobLogTitle.Text = 'The end of the log'
-    $ui.JobText.Text = ''
-    if (-not $row) {
-        if ($state.JobRows.Count) { $ui.JobText.Text = 'Choose a job to see its log or to stop it.' }
-        return
-    }
-    $job = $row.Job
-    $ui.JobLogTitle.Text = "The end of the log of $($job.name)"
-    if (-not $job.mine) { $ui.JobText.Text = 'You cannot stop the job of someone else.'; return }
-    if ($state.Stopping) { return }
-    $ui.StopJob.IsEnabled = $job.state -eq 'running'
-    $count = (Get-Submission $job $state.Jobs).Count
-    if ($job.state -ne 'ended' -and ($count -gt 1 -or $job.state -eq 'waiting')) {
-        $ui.StopAll.Content = "Stop all $count jobs of this s_ubmission"
-        Set-Visible $ui.StopAll $true
-    }
-    if ($job.state -eq 'waiting') { $ui.JobText.Text = 'This job has not started yet.' }
+    $ui.StopJob.IsEnabled = $stop
+    if ($all) { $ui.StopAll.Content = "Stop all $all jobs of this s_ubmission" }
+    Set-Visible $ui.StopAll ($all -gt 1 -or ($all -and -not $stop))
+    $ui.JobLogTitle.Text = $title
+    $ui.JobText.Text = $text
 }
 
 function Stop-Chosen([bool]$Whole) {
