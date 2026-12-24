@@ -7,7 +7,8 @@ Drop a folder with decks on `dorx.bat`. DORX asks which decks to run and on whic
 and shows how busy that server is. One overview then has everything it is going to do. Press
 Enter to start, or change something first, such as the number of threads. DORX converts
 Abaqus decks, uploads everything and starts the jobs. You get an email with a link to the
-results when each job ends.
+results when each job ends. If you prefer buttons to typing, [`dorx-window.bat`](#window) does the
+same in a window.
 
 New to CalculiX, Docker or DORX? Read the [user manual](manual/DORX%20manual.pdf). It has
 screenshots of every step and a list of the Abaqus features that work.

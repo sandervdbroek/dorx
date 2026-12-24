@@ -10,7 +10,8 @@
 
 <h1 class="plain">Contents</h1>
 {{CONTENTS}}
-<div class="box"><p><b>In a hurry?</b> If someone has already set up DORX for you, go straight to chapter 4 and run the example. It takes about five minutes.</p></div>
+<div class="box"><p><b>In a hurry?</b> If someone has already set up DORX for you, go straight to chapter 4 and run the example. It takes about five minutes.</p>
+<p><b>Do you prefer buttons to typing?</b> DORX also has a window. Read chapter 3 to set it up, and then chapter 9.</p></div>
 
 <h1>What DORX does</h1>
 <p class="lead">You have a model on your Windows PC. The computing power is in a Linux server. DORX brings the model to the server, runs it there and tells you when the results are ready.</p>
@@ -92,7 +93,7 @@
 </ul>
 <div class="step"><h2><b>1</b>Download and unpack</h2>
 <p>Download <code>dorx.zip</code> from <a href="https://github.com/sandervdbroek/dorx/releases/latest">github.com/sandervdbroek/dorx/releases/latest</a>. Right-click it, choose <i>Properties</i>, tick <i>Unblock</i> if you see it, and click <i>OK</i>. Then right-click it again and choose <i>Extract All</i>. Use a folder of your own, such as <code>Documents</code>, so that DORX can update itself there.</p>
-<figure class="shot"><img src="images/folder.png" alt="The DORX folder in File Explorer"><figcaption>The DORX folder. You start DORX with <code>dorx.bat</code>. Keep all files together.</figcaption></figure></div>
+<figure class="shot"><img src="images/folder.png" alt="The DORX folder in File Explorer"><figcaption>The DORX folder. You start DORX with <code>dorx.bat</code>, or with <code>dorx-window.bat</code> if you prefer a window. Keep all files together.</figcaption></figure></div>
 <div class="step"><h2><b>2</b>Fill in your settings</h2>
 <p>Copy <code>servers.ini.example</code>, name the copy <code>servers.ini</code> and open it with Notepad. If you do not see the part after the dot in file names, turn on <i>View &gt; Show &gt; File name extensions</i> in File Explorer. Lines that start with <code>;</code> are explanations.</p>
 <p>Does a colleague already use DORX? Copy their <code>servers.ini</code> and only change the user name, folders and email address.</p></div>
@@ -156,7 +157,7 @@ S
 <tr><td>Decks</td><td>Which decks to run, and whether to convert them from Abaqus.</td></tr>
 <tr><td>Server</td><td>Another server, if you have more than one.</td></tr>
 <tr><td>Threads</td><td>How many CPUs each job uses. More threads make a large model faster, but a small one hardly. Leave some free CPUs for others. DORX warns you if you ask for more than are free.</td></tr>
-<tr><td>Solver</td><td>The part of CalculiX that solves the equations. MUMPS is normally the best. Chapter 9 says when another one helps.</td></tr>
+<tr><td>Solver</td><td>The part of CalculiX that solves the equations. MUMPS is normally the best. Chapter 10 says when another one helps.</td></tr>
 <tr><td>3D view</td><td>On or off. If it says <i>this is non-commercial work</i>, check that this is true for this job.</td></tr>
 <tr><td>ParaView</td><td>On or off: also convert the results for the program ParaView.</td></tr>
 <tr><td>Email</td><td>Where the email goes, or no email.</td></tr>
@@ -181,7 +182,7 @@ S
 <tr><td><code>cantilever.ccx.log</code></td><td>Everything CalculiX said while it was running. <b>Look here first if something went wrong.</b></td></tr>
 <tr><td><code>cantilever.sta</code>, <code>.cvg</code></td><td>The progress per increment, for analyses that take many of them.</td></tr>
 <tr><td><code>cantilever.inp</code></td><td>The deck that was used.</td></tr>
-<tr><td><code>cantilever.pvd</code></td><td>The results for ParaView, if <code>servers.ini</code> asks for them. The numbers are in the folder <code>cantilever_paraview</code>, so keep that next to it.</td></tr>
+<tr><td><code>cantilever.pvd</code></td><td>The results for ParaView, if you chose them. The numbers are in the folder <code>cantilever_paraview</code>, so keep that next to it.</td></tr>
 <tr><td><code>cantilever.12d</code></td><td>How beams and shells were turned into solids. You can ignore it.</td></tr>
 </table>
 <h2>See the results in 3D</h2>
@@ -261,6 +262,32 @@ S
 <h2>Updates</h2>
 <p>DORX looks for a new version every time it starts and installs it by itself. Your <code>servers.ini</code> stays as it is. If there is a new Docker image with CalculiX, DORX asks whether the server may download it. It also asks this if someone else put the image on the server. Jobs that are running are not affected. After that, DORX shows the older CalculiX images that are still in Docker and offers to remove them, which saves disk space. It never removes an image that a job uses, or an image of another program.</p>
 
+<h1>DORX in a window</h1>
+<p class="lead">Double-click <code>dorx-window.bat</code>, or drop a deck or a folder on it. The window does the same as <code>dorx.bat</code>, with the same settings, and remembers the same choices. You can use both.</p>
+<div class="step"><h2><b>1</b>Log in</h2>
+<p>If DORX needs your password, it says so in a yellow bar. Click the button in it. A black window opens, in which SSH asks its questions. The first time, type <code>yes</code>. Then type your password and press <kbd>Enter</kbd>. <b>Nothing appears while you type it.</b> That is normal.</p>
+<figure class="shot"><img style="width:80%;aspect-ratio:986/320;object-fit:cover;object-position:top" src="images/window-1-login.png" alt="The yellow bar with the button Log in"><figcaption>The yellow bar goes away when you are logged in. You stay logged in until you close DORX or choose another server.</figcaption></figure></div>
+<div class="step"><h2><b>2</b>Check what DORX is going to do</h2>
+<p>DORX has already filled in everything. At the top you see how busy the server is.</p>
+<figure class="shot"><img style="width:80%" src="images/window-3-ready.png" alt="The tab Submit with four decks"><figcaption>Four decks, two at the same time. Below the list, DORX says which files it leaves out and why.</figcaption></figure></div>
+<table class="nobreak">
+<tr><th>Part</th><th>What you can change</th></tr>
+<tr><td>Folder</td><td>Where the decks are. Click <i>Browse</i> to choose decks, or drop decks or a folder on the window.</td></tr>
+<tr><td>The list</td><td>Tick the decks to run, and which of them to convert from Abaqus.</td></tr>
+<tr><td>Threads per job</td><td>How many CPUs each job uses. DORX warns you if the jobs take more than are free.</td></tr>
+<tr><td>Jobs at the same time</td><td>With 1, the jobs run one after another. Every job needs its own memory (chapter 6).</td></tr>
+<tr><td>Solver</td><td>MUMPS is normally the best. Chapter 10 says when another one helps.</td></tr>
+<tr><td>Also make</td><td>The 3D view, and files for ParaView. The first time that you tick the 3D view, DORX asks which use of ccxview applies to you (chapter 4).</td></tr>
+<tr><td>Email to</td><td>Your address, or nothing if you do not want an email. With several decks, choose an email for each job or one for all.</td></tr>
+</table>
+<div class="step"><h2><b>3</b>Click Start</h2>
+<p>The lower part of the window shows what DORX is doing. If it could not convert everything in an Abaqus deck, it shows the warnings and asks what to do. <i>Run anyway</i>, <i>Approximate</i> and <i>Leave out</i> are the answers Y, A and N of chapter 7.</p>
+<figure class="shot"><img style="width:72%" src="images/window-4-warning.png" alt="The question about a deck with warnings"></figure>
+<p>When DORX says that the jobs have started, you can close the window. <i>Open results folder</i> shows the folder of these jobs.</p></div>
+<div class="step"><h2>See and stop your jobs</h2>
+<p>The tab <i>Jobs</i> shows the jobs on the server, and looks again every 15 seconds. Click a job to see the end of its log, open its folder or stop it. If you stop one job, the next one starts. To stop all jobs that you started together, use the button next to it. You cannot stop the jobs of other people.</p>
+<figure class="shot"><img style="width:80%" src="images/window-6-jobs.png" alt="The tab Jobs"><figcaption>Two jobs are running and one is waiting for its turn.</figcaption></figure></div>
+
 <h1>When something goes wrong</h1>
 <h2>DORX cannot start the job</h2>
 <table>
@@ -312,6 +339,7 @@ ccxview, the 3D viewer: <a href="https://github.com/BasemRajjoub/ccxview">github
 <tr><td>Run a deck or a folder</td><td>Drop it on <code>dorx.bat</code>.</td></tr>
 <tr><td>Run the decks in the DORX folder</td><td>Double-click <code>dorx.bat</code> and press <kbd>Enter</kbd>.</td></tr>
 <tr><td>See or stop my jobs</td><td>Double-click <code>dorx.bat</code> and type <kbd>J</kbd>.</td></tr>
+<tr><td>Use a window instead of typing</td><td>Double-click <code>dorx-window.bat</code> (chapter 9).</td></tr>
 <tr><td>Accept a suggestion</td><td>Press <kbd>Enter</kbd>.</td></tr>
 <tr><td>Use another server or solver</td><td>Type its number in the overview.</td></tr>
 <tr><td>Choose some of the decks</td><td>Type for example <code>1,3-5</code>.</td></tr>

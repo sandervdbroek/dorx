@@ -124,7 +124,9 @@ def windows(kind, title):
 class Window:
     """The window of DORX, as the parts that you see."""
 
-    def __init__(self, *arguments, program=DORX / "dorx-window.bat", title=r"^DORX test$"):
+    def __init__(self, *arguments, program=DORX / "dorx-window.bat", version=None):
+        version = version or (program.parent / "version.txt").read_text().strip()
+        title = f"^DORX {re.escape(version)}$"
         # Like a double-click, or like dropping something on the file.
         os.startfile(program, arguments=subprocess.list2cmdline(arguments), cwd=program.parent)
         self.handle = wait(f"a window {title}", lambda: windows(r"HwndWrapper", title), 90)[0]
@@ -303,7 +305,7 @@ def test_update():
     script = old / "dorx.ps1"
     script.write_bytes(script.read_bytes().replace(b"https://github.com/sandervdbroek", b"http://127.0.0.1:8000"))
     (old / "servers.ini").write_text("[one]\nhost = my-own-server\nlinux_dir = nothing\n")
-    window = Window(str(TESTS / "My study"), program=old / "dorx-window.bat", title="^DORX v9.10$")
+    window = Window(str(TESTS / "My study"), program=old / "dorx-window.bat", version=version)
     text = wait("the new window has read the settings", lambda: window.sees("Retry") and window.text("ProblemText"))
     check("it updates itself, and explains a mistake in the settings",
           (old / "version.txt").read_text().strip() == version and "linux_dir in [one] must start with" in text)
