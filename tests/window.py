@@ -416,7 +416,8 @@ def test_submit(window, study):
 
 
 def test_jobs(study, deck):
-    """With a key, and with the keyboard: three jobs that take long. Stop one, and then the others."""
+    """With a key, and with the keyboard: three jobs that take long, without a deck that gives warnings.
+    Stop one, and then the others."""
     ssh = pathlib.Path.home() / ".ssh"
     run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(ssh / "id_ed25519"))
     key = (ssh / "id_ed25519.pub").read_text().strip()
@@ -426,16 +427,18 @@ def test_jobs(study, deck):
     text = deck.replace("nlgeom=NO", "nlgeom=YES, inc=10000000").replace("*Static\n1., 1., 1e-05, 1.", "*Static, direct\n1e-06, 1.")
     for name in "long1", "long2", "long3":
         (long / f"{name}.inp").write_text(text)
+    # CalculiX has no Riks step, only an approximation of it.
+    (long / "riks.inp").write_text(deck.replace("nlgeom=NO", "nlgeom=YES").replace("*Static", "*Static, riks"))
 
     window = Window(str(long / "long1.inp"))
     wait("DORX is ready", lambda: window.part("Start").is_enabled())
     check("with a key it asks nothing", not windows("ConsoleWindowClass", "^DORX: log in") and not window.text("LoginText"))
-    check("the deck that you drop is chosen", window.text("Start") == "Start 1 job" and len(window.ticked()) == 6)
+    check("the deck that you drop is chosen", window.text("Start") == "Start 1 job" and len(window.ticked()) == 8)
     check("it suggests what you chose before", window.text("Solver") == "SPOOLES"
           and window.box("a 3D view for your browser").get_toggle_state() == 1)
 
     send_keys("%l")  # all decks
-    wait("three decks", lambda: window.text("Start") == "Start 3 jobs")
+    wait("four decks", lambda: window.text("Start") == "Start 4 jobs")
     check("also the jobs at the same time", window.text("Parallel") == "2" or window.text("Warning"))
     window.choose("Parallel", "2")
     window.box("a 3D view for your browser").click_input()
@@ -443,13 +446,15 @@ def test_jobs(study, deck):
     send_keys("%e^aothers@example.com%a")
     if window.sees("Warning"):
         window.answer("Start anyway?", "Start")
-    wait("the conversion", lambda: window.dialogs("DORX") or window.text("Activity").startswith("Started."), 300)
-    if window.dialogs("DORX"):
-        window.answer("Run these decks anyway", "Run anyway")
+    window.answer("Run these decks anyway", "Leave out", limit=300, details="The conversion of riks gave warnings")
     wait("the jobs have started", lambda: window.text("Activity").startswith("Started."), 120)
+    started = window.text("Log")
 
     send_keys("%j")
-    wait("three jobs", lambda: len(window.rows()) == 3)
+    names = [row[0] for row in wait("the jobs", lambda: len(window.rows()) >= 3 and window.rows())]
+    print(names)
+    check("the deck with warnings is left out, and the others start", "Started 3 jobs, at most 2" in started
+          and names == ["long1_ccx", "long2_ccx", "long3_ccx"])
     # A job of a colleague.
     server("""mkdir -p /pool/other; docker run --detach --rm --name other --label ccx-submit --user 1234 \
               --volume /pool/other:/work --entrypoint sh ccx-mumps -c 'sleep 900' engine""")
@@ -498,6 +503,28 @@ def test_jobs(study, deck):
     mail = wait_for_mail("0 of 3 jobs finished")
     check("there is one email, to the address that was typed", "\nTo: others@example.com" in mail
           and not re.search("^Subject: .*long[123]_ccx", mail, re.M))
+    return window
+
+
+def test_approximate(window):
+    """The deck that was left out, now with an approximation, and with files for ParaView."""
+    send_keys("%s")
+    wait("the decks", lambda: window.sees("All"))
+    send_keys("%l")  # no decks
+    wait("no decks", lambda: window.text("Start") == "Start")
+    window.box("riks.inp").click_input()
+    wait("one deck", lambda: window.text("Start") == "Start 1 job")
+    window.box("files for ParaView").click_input()
+    window.click("Start")
+    window.answer("Run these decks anyway", "Approximate", limit=300, details="The conversion of riks gave warnings")
+    window.answer("Run it like this?", "Yes", "approximate", limit=300, details="[APPROX] *STATIC, RIKS")
+    wait("the job has started", lambda: window.text("Activity").startswith("Started."), 120)
+    wait_for_mail("riks_ccx finished")
+    folder = next(pathlib.Path(POOL).glob("riks_*"))
+    print(*sorted(file.name for file in folder.iterdir()))
+    check("the job with an approximation has results", (folder / "riks_ccx.frd").stat().st_size > 0)
+    check("the results are converted for ParaView", (folder / "riks_ccx.pvd").exists()
+          and (folder / "riks_ccx_paraview" / "0001.vtu").exists())
     return window
 
 
@@ -608,6 +635,8 @@ try:
     if window:
         attempt(test_submit, window, study)
     window = attempt(test_jobs, study, (study / "beam.inp").read_text())
+    if window:
+        window = attempt(test_approximate, window)
     window = attempt(test_other_server, window or Window())
     window = attempt(test_drop, window or Window(), study)
     attempt(test_scaling, study)
